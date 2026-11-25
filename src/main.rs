@@ -667,10 +667,11 @@ fn append_scrolling_ground_grid(
     show_grid: bool,
     out: &mut Vec<GpuSegmentInstance>,
 ) {
-    let grid_minor_color = [0.38, 0.40, 0.46, 1.0];
-    let grid_major_color = [0.56, 0.59, 0.66, 1.0]; // Ogni 1.0 metro
-    let axis_ew_color = [0.88, 0.46, 0.46, 1.0];    // Asse Est-Ovest passante per l'Origine
-    let axis_ns_color = [0.46, 0.70, 0.92, 1.0];    // Asse Nord-Sud passante per l'Origine
+    // Linee di suddivisione più scure e discrete
+    let grid_minor_color = [0.16, 0.17, 0.21, 1.0]; // Suddivisioni da 25 cm molto più scure
+    let grid_major_color = [0.28, 0.30, 0.36, 1.0]; // Linee ogni 1.0 metro
+    let axis_ew_color = [0.62, 0.30, 0.30, 1.0];    // Asse Est-Ovest passante per l'Origine
+    let axis_ns_color = [0.30, 0.48, 0.65, 1.0];    // Asse Nord-Sud passante per l'Origine
     let origin_beacon_color = [0.95, 0.78, 0.32, 1.0];
 
     // Porzione di terreno 5 volte più grande (da half=7 a half=35 celle per lato -> 17.5m x 17.5m!)
@@ -687,6 +688,9 @@ fn append_scrolling_ground_grid(
         let frac_x = (world_pos.0 - (base_cell_x as f64 * step)) as f32;
         let frac_z = (world_pos.1 - (base_cell_z as f64 * step)) as f32;
 
+        // NOTA: passiamo `thick` negativo per le linee della griglia!
+        // Nello shader `vs_main`, un valore negativo indica "spessore costante in screen-space (pixel)",
+        // così anche facendo zoom ravvicinatissimo le linee della griglia restano sempre sottilissime (~1px)!
         for i in -half..=half {
             // Linee parallele a X (variano lungo Z)
             let world_idx_z = base_cell_z + i as i64;
@@ -695,11 +699,11 @@ fn append_scrolling_ground_grid(
                 let is_origin_axis = world_idx_z == origin_cell_z;
                 let is_meter_line = world_idx_z.rem_euclid(4) == 0;
                 let (col, thick) = if is_origin_axis {
-                    (axis_ew_color, 0.0015)
+                    (axis_ew_color, -0.00095)
                 } else if is_meter_line {
-                    (grid_major_color, 0.00095)
+                    (grid_major_color, -0.00075)
                 } else {
-                    (grid_minor_color, 0.00055)
+                    (grid_minor_color, -0.00060)
                 };
 
                 out.push(GpuSegmentInstance {
@@ -716,11 +720,11 @@ fn append_scrolling_ground_grid(
                 let is_origin_axis = world_idx_x == origin_cell_x;
                 let is_meter_line = world_idx_x.rem_euclid(4) == 0;
                 let (col, thick) = if is_origin_axis {
-                    (axis_ns_color, 0.0015)
+                    (axis_ns_color, -0.00095)
                 } else if is_meter_line {
-                    (grid_major_color, 0.00095)
+                    (grid_major_color, -0.00075)
                 } else {
-                    (grid_minor_color, 0.00055)
+                    (grid_minor_color, -0.00060)
                 };
 
                 out.push(GpuSegmentInstance {

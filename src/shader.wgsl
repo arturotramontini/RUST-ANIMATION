@@ -54,7 +54,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
         // CILINDRO OSSO / LINEA GRIGLIA (orientato dinamicamente tra start_pos e end_pos)
         let delta = end_pos - start_pos;
         let len = length(delta);
-        if (bone_thickness <= 0.00001 || len <= 0.00001) {
+        if (abs(bone_thickness) <= 0.00001 || len <= 0.00001) {
             var hidden: VertexOutput;
             hidden.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
             hidden.world_normal = vec3<f32>(0.0, 1.0, 0.0);
@@ -73,19 +73,29 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
 
         // Posizione lungo l'asse del cilindro per questo vertice (y va da 0.0 a 1.0)
         let spine_pos = start_pos + dir * (vertex.local_pos.y * len);
-
-        // ANTI-TRATTEGGIO (Screen-Space Minimum Thickness):
-        // Calcoliamo la distanza di questo vertice dalla telecamera e imponiamo uno spessore minimo
-        // pari a ~1.1 pixel sullo schermo, così i cilindri lontani non scendono mai sotto la dimensione
-        // del sub-pixel e la linea rimane perfettamente continua a qualunque distanza/zoom!
         let cam_dist = distance(camera.camera_pos.xyz, spine_pos);
-        let min_thickness = cam_dist * 0.00085;
-        let effective_thickness = max(bone_thickness, min_thickness);
 
-        // Quando il cilindro viene mantenuto a spessore minimo da lontano, riduciamo proporzionalmente
-        // l'intensità/opacità (energy conservation) così le linee fitte in lontananza appaiono morbide e continue
-        let coverage = clamp(bone_thickness / effective_thickness, 0.28, 1.0);
-        out_color = vec4<f32>(instance.color.rgb * coverage, instance.color.a * coverage);
+        var effective_thickness = 0.0;
+        if (bone_thickness < 0.0) {
+            // SPESSORE COSTANTE SULLO SCHERMO (usato per la griglia):
+            // `abs(bone_thickness)` è un fattore angolare in screen-space: moltiplicandolo per `cam_dist`
+            // la linea mantiene SEMPRE ~1 pixel di spessore sia da lontanissimo (niente tratteggio)
+            // sia con zoom ravvicinatissimo (non si ingrossa mai come un tubo)!
+            effective_thickness = cam_dist * abs(bone_thickness);
+            // Leggera attenuazione morbida solo a grande distanza (> 10m)
+            let dist_fade = clamp(14.0 / max(cam_dist, 1.0), 0.35, 1.0);
+            out_color = vec4<f32>(instance.color.rgb * dist_fade, instance.color.a);
+        } else {
+            // SPESSORE MONDO CON LIMITE MINIMO E MASSIMO SULLO SCHERMO (usato per i tratti dei personaggi):
+            // - da lontano: non scende mai sotto `min_thickness` (~0.9 px) per evitare il tratteggio
+            // - con zoom molto ravvicinato: limitiamo l'ingrossamento con `max_screen_thickness`
+            //   così il tratto resta sempre molto fine e filiforme anche da vicino!
+            let min_thickness = cam_dist * 0.00075;
+            let max_screen_thickness = cam_dist * 0.00145;
+            effective_thickness = clamp(bone_thickness, min_thickness, max(min_thickness, max_screen_thickness));
+            let coverage = clamp(bone_thickness / max(effective_thickness, 0.00001), 0.35, 1.0);
+            out_color = vec4<f32>(instance.color.rgb * coverage, instance.color.a * coverage);
+        }
 
         let radial = (tangent * vertex.local_pos.x + bitangent * vertex.local_pos.z) * effective_thickness;
         world_pos = spine_pos + radial;
