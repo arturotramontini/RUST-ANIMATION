@@ -182,6 +182,9 @@ fn main() {
     println!("   [3] Corsa Dinamica");
     println!("   [4] Salto / Esultanza");
     println!("   [E] Cambia Espressione Facciale (Calmo, Arrabbiato, Stupito, Ghigno)");
+    println!("   [U / J] Ingrandisci / Rimpicciolisci UOMO rispetto all'ambiente");
+    println!("   [I / K] Ingrandisci / Rimpicciolisci DONNA rispetto all'ambiente");
+    println!("   [0] Resetta scala di entrambi i personaggi a 1.0x");
     println!("   [G] Mostra/Nascondi Griglia 3D");
     println!("   [Spazio] Pausa / Riprendi animazione");
     println!("   [Frecce / Mouse Drag] Ruota telecamera 3D intorno ai personaggi");
@@ -394,16 +397,30 @@ fn main() {
     let mut anim_time: f32 = 0.0;
     let mut instances: Vec<GpuSegmentInstance> = Vec::with_capacity(max_instances);
 
-    let update_title = |win: &winit::window::Window, mode: AnimMode, expr: Expression, is_paused: bool| {
+    let update_title = |win: &winit::window::Window,
+                        mode: AnimMode,
+                        expr: Expression,
+                        m_scale: f32,
+                        f_scale: f32,
+                        is_paused: bool| {
         let status = if is_paused { " [PAUSA]" } else { "" };
         win.set_title(&format!(
-            "Rust + Metal 3D Stick-Figure | {} | Espressione: {}{} | [1-4] Anim | [E] Espr | [Spazio] Pausa",
+            "Rust + Metal 3D | {} | Espr: {} | Scala Uomo[U/J]: {:.2}x Donna[I/K]: {:.2}x{}",
             mode.name(),
             expr.name(),
+            m_scale,
+            f_scale,
             status
         ));
     };
-    update_title(&window, anim_mode, expression, paused);
+    update_title(
+        &window,
+        anim_mode,
+        expression,
+        male_skel.scale,
+        female_skel.scale,
+        paused,
+    );
 
     event_loop
         .run(move |event, elwt| match event {
@@ -452,30 +469,131 @@ fn main() {
                                 KeyCode::Escape => elwt.exit(),
                                 KeyCode::Digit1 => {
                                     anim_mode = AnimMode::Idle;
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::Digit2 => {
                                     anim_mode = AnimMode::Walk;
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::Digit3 => {
                                     anim_mode = AnimMode::Run;
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::Digit4 => {
                                     anim_mode = AnimMode::Jump;
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::KeyE => {
                                     expression = expression.next();
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
+                                }
+                                // Ingrandisci / Rimpicciolisci UOMO (rispetto all'ambiente, piedi ancorati a Y=0)
+                                KeyCode::KeyU => {
+                                    male_skel.adjust_scale(0.10);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
+                                }
+                                KeyCode::KeyJ => {
+                                    male_skel.adjust_scale(-0.10);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
+                                }
+                                // Ingrandisci / Rimpicciolisci DONNA (rispetto all'ambiente, piedi ancorati a Y=0)
+                                KeyCode::KeyI => {
+                                    female_skel.adjust_scale(0.10);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
+                                }
+                                KeyCode::KeyK => {
+                                    female_skel.adjust_scale(-0.10);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
+                                }
+                                // Reset della scala di entrambi a 1.0x
+                                KeyCode::Digit0 => {
+                                    male_skel.scale = 1.0;
+                                    female_skel.scale = 1.0;
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::KeyG => {
                                     show_grid = !show_grid;
                                 }
                                 KeyCode::Space => {
                                     paused = !paused;
-                                    update_title(&window, anim_mode, expression, paused);
+                                    update_title(
+                                        &window,
+                                        anim_mode,
+                                        expression,
+                                        male_skel.scale,
+                                        female_skel.scale,
+                                        paused,
+                                    );
                                 }
                                 KeyCode::ArrowLeft | KeyCode::KeyA => cam_yaw -= 0.10,
                                 KeyCode::ArrowRight | KeyCode::KeyD => cam_yaw += 0.10,

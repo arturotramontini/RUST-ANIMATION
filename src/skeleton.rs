@@ -140,6 +140,8 @@ pub struct Skeleton {
     pub joints: Vec<Joint>,
     /// Offset di posizione nel mondo (per affiancare più personaggi nella scena)
     pub root_translation: Vec3,
+    /// Fattore di scala del personaggio rispetto all'ambiente (1.0 = dimensione standard)
+    pub scale: f32,
 }
 
 impl Skeleton {
@@ -418,9 +420,15 @@ impl Skeleton {
             kind,
             joints,
             root_translation,
+            scale: 1.0,
         };
         skel.update_kinematics(Vec3::ZERO);
         skel
+    }
+
+    /// Modifica la scala del personaggio rispetto all'ambiente mantenendola in un intervallo sicuro
+    pub fn adjust_scale(&mut self, delta: f32) {
+        self.scale = (self.scale + delta).clamp(0.25, 3.5);
     }
 
     /// Imposta la rotazione locale di un nodo applicando i limiti DOF (in angoli di Eulero XYZ)
@@ -440,13 +448,24 @@ impl Skeleton {
 
     /// Calcola la Cinematica Diretta (Forward Kinematics) dal nodo Pelvis (Root) alle foglie
     pub fn update_kinematics(&mut self, pelvis_offset: Vec3) {
+        let s = self.scale;
         for i in 0..self.joints.len() {
-            let offset = if i == joint_idx::PELVIS {
-                self.root_translation + self.joints[i].rest_offset + pelvis_offset
+            let local_mat = if i == joint_idx::PELVIS {
+                // La posizione sul pavimento (root_translation) resta fissa nell'ambiente,
+                // mentre l'altezza del bacino, i movimenti e tutto l'albero dei figli scalano di `s`
+                let world_pos =
+                    self.root_translation + (self.joints[i].rest_offset + pelvis_offset) * s;
+                Mat4::from_scale_rotation_translation(
+                    Vec3::splat(s),
+                    self.joints[i].local_rotation,
+                    world_pos,
+                )
             } else {
-                self.joints[i].rest_offset
+                Mat4::from_rotation_translation(
+                    self.joints[i].local_rotation,
+                    self.joints[i].rest_offset,
+                )
             };
-            let local_mat = Mat4::from_rotation_translation(self.joints[i].local_rotation, offset);
 
             self.joints[i].world_matrix = match self.joints[i].parent {
                 Some(parent_idx) => self.joints[parent_idx].world_matrix * local_mat,
@@ -463,6 +482,7 @@ impl Skeleton {
     ) {
         let ink_black = [0.08, 0.08, 0.10, 1.0];
         let accent_dark = [0.16, 0.15, 0.18, 1.0];
+        let s = self.scale;
 
         // 1. Ossa principali dello scheletro e snodi (puntini neri)
         for (i, joint) in self.joints.iter().enumerate() {
@@ -478,9 +498,14 @@ impl Skeleton {
                             start_pos.x,
                             start_pos.y,
                             start_pos.z,
-                            self.joints[parent_idx].joint_radius,
+                            self.joints[parent_idx].joint_radius * s,
                         ],
-                        end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, joint.bone_thickness],
+                        end_and_thickness: [
+                            end_pos.x,
+                            end_pos.y,
+                            end_pos.z,
+                            joint.bone_thickness * s,
+                        ],
                         color: ink_black,
                     });
                 }
@@ -489,7 +514,7 @@ impl Skeleton {
             // Sfera-snodo anche per i nodi terminali
             if joint.joint_radius > 0.0 {
                 out.push(GpuSegmentInstance {
-                    start_and_radius: [end_pos.x, end_pos.y, end_pos.z, joint.joint_radius],
+                    start_and_radius: [end_pos.x, end_pos.y, end_pos.z, joint.joint_radius * s],
                     end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0],
                     color: ink_black,
                 });
@@ -504,7 +529,7 @@ impl Skeleton {
                     m,
                     Vec3::ZERO,
                     Vec3::new(0.015 * sign, -0.025, 0.015),
-                    0.004,
+                    0.004 * s,
                     0.0,
                     ink_black,
                 );
@@ -513,7 +538,7 @@ impl Skeleton {
                     m,
                     Vec3::ZERO,
                     Vec3::new(0.0, -0.03, 0.0),
-                    0.004,
+                    0.004 * s,
                     0.0,
                     ink_black,
                 );
@@ -522,7 +547,7 @@ impl Skeleton {
                     m,
                     Vec3::ZERO,
                     Vec3::new(-0.012 * sign, -0.022, -0.012),
-                    0.004,
+                    0.004 * s,
                     0.0,
                     ink_black,
                 );
@@ -538,12 +563,12 @@ impl Skeleton {
                     .transform_point3(Vec3::new(0.0, -0.04, -0.02));
                 out.push(GpuSegmentInstance {
                     start_and_radius: [ankle_pos.x, ankle_pos.y, ankle_pos.z, 0.0],
-                    end_and_thickness: [heel_pos.x, heel_pos.y, heel_pos.z, 0.005],
+                    end_and_thickness: [heel_pos.x, heel_pos.y, heel_pos.z, 0.005 * s],
                     color: ink_black,
                 });
                 out.push(GpuSegmentInstance {
-                    start_and_radius: [heel_pos.x, heel_pos.y, heel_pos.z, 0.006],
-                    end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0055],
+                    start_and_radius: [heel_pos.x, heel_pos.y, heel_pos.z, 0.006 * s],
+                    end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0055 * s],
                     color: ink_black,
                 });
             }
@@ -554,24 +579,24 @@ impl Skeleton {
         let head_r = 0.11;
         let ring_steps = 20;
         // Cerchio principale (piano XY) + meridiani sottili per volume 3D filiforme
-        for s in 0..ring_steps {
-            let a0 = (s as f32 / ring_steps as f32) * std::f32::consts::TAU;
-            let a1 = ((s + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
+        for step_idx in 0..ring_steps {
+            let a0 = (step_idx as f32 / ring_steps as f32) * std::f32::consts::TAU;
+            let a1 = ((step_idx + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
 
             // Profilo frontale XY
             let p0_xy = Vec3::new(a0.cos() * head_r, a0.sin() * head_r, 0.0);
             let p1_xy = Vec3::new(a1.cos() * head_r, a1.sin() * head_r, 0.0);
-            Self::push_local_line(out, head_mat, p0_xy, p1_xy, 0.0055, 0.0055, ink_black);
+            Self::push_local_line(out, head_mat, p0_xy, p1_xy, 0.0055 * s, 0.0055 * s, ink_black);
 
             // Profilo sagittale YZ
             let p0_yz = Vec3::new(0.0, a0.sin() * head_r, a0.cos() * head_r);
             let p1_yz = Vec3::new(0.0, a1.sin() * head_r, a1.cos() * head_r);
-            Self::push_local_line(out, head_mat, p0_yz, p1_yz, 0.0038, 0.0038, accent_dark);
+            Self::push_local_line(out, head_mat, p0_yz, p1_yz, 0.0038 * s, 0.0038 * s, accent_dark);
 
             // Parallelo equatoriale XZ
             let p0_xz = Vec3::new(a0.cos() * head_r, 0.0, a0.sin() * head_r);
             let p1_xz = Vec3::new(a1.cos() * head_r, 0.0, a1.sin() * head_r);
-            Self::push_local_line(out, head_mat, p0_xz, p1_xz, 0.0038, 0.0038, accent_dark);
+            Self::push_local_line(out, head_mat, p0_xz, p1_xz, 0.0038 * s, 0.0038 * s, accent_dark);
         }
 
         // 3. Espressioni facciali (Occhi, Sopracciglia, Naso geometrico, Bocca)
@@ -582,8 +607,8 @@ impl Skeleton {
             head_mat,
             Vec3::new(0.0, 0.015, face_z),
             Vec3::new(0.0, -0.012, face_z + 0.032),
-            0.0045,
-            0.005,
+            0.0045 * s,
+            0.005 * s,
             ink_black,
         );
         Self::push_local_line(
@@ -591,7 +616,7 @@ impl Skeleton {
             head_mat,
             Vec3::new(0.0, -0.012, face_z + 0.032),
             Vec3::new(0.0, -0.018, face_z),
-            0.0045,
+            0.0045 * s,
             0.0,
             ink_black,
         );
@@ -599,15 +624,15 @@ impl Skeleton {
         match expression {
             Expression::Calm => {
                 // Occhi: due punti neri
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011, ink_black);
-                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.022, face_z), 0.011, ink_black);
+                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011 * s, ink_black);
+                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.022, face_z), 0.011 * s, ink_black);
                 // Sopracciglia: linee dritte rilassate
                 Self::push_local_line(
                     out,
                     head_mat,
                     Vec3::new(0.022, 0.045, face_z),
                     Vec3::new(0.055, 0.043, face_z),
-                    0.004,
+                    0.004 * s,
                     0.0,
                     ink_black,
                 );
@@ -616,7 +641,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.022, 0.045, face_z),
                     Vec3::new(-0.055, 0.043, face_z),
-                    0.004,
+                    0.004 * s,
                     0.0,
                     ink_black,
                 );
@@ -626,7 +651,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.028, -0.045, face_z),
                     Vec3::new(0.0, -0.050, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -635,7 +660,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.0, -0.050, face_z),
                     Vec3::new(0.028, -0.043, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -647,7 +672,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.025, 0.020, face_z),
                     Vec3::new(0.052, 0.024, face_z),
-                    0.0055,
+                    0.0055 * s,
                     0.0,
                     ink_black,
                 );
@@ -656,7 +681,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.025, 0.020, face_z),
                     Vec3::new(-0.052, 0.024, face_z),
-                    0.0055,
+                    0.0055 * s,
                     0.0,
                     ink_black,
                 );
@@ -666,7 +691,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.015, 0.030, face_z + 0.005),
                     Vec3::new(0.060, 0.058, face_z),
-                    0.0055,
+                    0.0055 * s,
                     0.0,
                     ink_black,
                 );
@@ -675,7 +700,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.015, 0.030, face_z + 0.005),
                     Vec3::new(-0.060, 0.058, face_z),
-                    0.0055,
+                    0.0055 * s,
                     0.0,
                     ink_black,
                 );
@@ -685,7 +710,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.038, -0.055, face_z),
                     Vec3::new(-0.015, -0.040, face_z),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -694,7 +719,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.015, -0.040, face_z),
                     Vec3::new(0.015, -0.052, face_z),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -703,22 +728,22 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.015, -0.052, face_z),
                     Vec3::new(0.038, -0.042, face_z),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
             }
             Expression::Surprised => {
                 // Occhi spalancati
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.025, face_z), 0.016, ink_black);
-                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.025, face_z), 0.016, ink_black);
+                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.025, face_z), 0.016 * s, ink_black);
+                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.025, face_z), 0.016 * s, ink_black);
                 // Sopracciglia altissime ad arco spezzato
                 Self::push_local_line(
                     out,
                     head_mat,
                     Vec3::new(0.020, 0.062, face_z),
                     Vec3::new(0.058, 0.058, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -727,7 +752,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.020, 0.062, face_z),
                     Vec3::new(-0.058, 0.058, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -744,21 +769,21 @@ impl Skeleton {
                         head_mat,
                         m_pts[k],
                         m_pts[(k + 1) % 4],
-                        0.0045,
-                        0.0045,
+                        0.0045 * s,
+                        0.0045 * s,
                         ink_black,
                     );
                 }
             }
             Expression::Smirk => {
                 // Occhi: uno normale, uno strizzato a ">"
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011, ink_black);
+                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011 * s, ink_black);
                 Self::push_local_line(
                     out,
                     head_mat,
                     Vec3::new(-0.052, 0.030, face_z),
                     Vec3::new(-0.026, 0.022, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -767,7 +792,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.026, 0.022, face_z),
                     Vec3::new(-0.052, 0.014, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -777,7 +802,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.020, 0.045, face_z),
                     Vec3::new(0.058, 0.060, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -786,7 +811,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.020, 0.042, face_z),
                     Vec3::new(-0.055, 0.040, face_z),
-                    0.0045,
+                    0.0045 * s,
                     0.0,
                     ink_black,
                 );
@@ -796,7 +821,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.025, -0.052, face_z),
                     Vec3::new(0.015, -0.048, face_z),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -805,7 +830,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.015, -0.048, face_z),
                     Vec3::new(0.042, -0.030, face_z),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -831,8 +856,8 @@ impl Skeleton {
                         head_mat,
                         hat_pts[k],
                         hat_pts[(k + 1) % 4],
-                        0.0055,
-                        0.006,
+                        0.0055 * s,
+                        0.006 * s,
                         ink_black,
                     );
                 }
@@ -842,7 +867,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(-0.085, 0.095, 0.02),
                     Vec3::new(0.0, 0.090, 0.135),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -851,7 +876,7 @@ impl Skeleton {
                     head_mat,
                     Vec3::new(0.085, 0.095, 0.02),
                     Vec3::new(0.0, 0.090, 0.135),
-                    0.005,
+                    0.005 * s,
                     0.0,
                     ink_black,
                 );
@@ -865,26 +890,26 @@ impl Skeleton {
                     Vec3::new(0.080, 0.055, 0.05),
                 ];
                 for w in hair_zz.windows(2) {
-                    Self::push_local_line(out, head_mat, w[0], w[1], 0.0045, 0.0045, ink_black);
+                    Self::push_local_line(out, head_mat, w[0], w[1], 0.0045 * s, 0.0045 * s, ink_black);
                 }
 
                 // ANCORA 3: Pipa a "L" attaccata alla bocca
                 let pipe_start = Vec3::new(0.025, -0.048, face_z);
                 let pipe_corner = Vec3::new(0.065, -0.058, face_z + 0.055);
                 let pipe_bowl = Vec3::new(0.065, -0.022, face_z + 0.055);
-                Self::push_local_line(out, head_mat, pipe_start, pipe_corner, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, head_mat, pipe_corner, pipe_bowl, 0.008, 0.009, ink_black);
+                Self::push_local_line(out, head_mat, pipe_start, pipe_corner, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, head_mat, pipe_corner, pipe_bowl, 0.008 * s, 0.009 * s, ink_black);
 
                 // ANCORA 4: Sciarpa/fazzoletto al collo (due triangoli sovrapposti)
                 let s0 = Vec3::new(-0.055, 0.025, 0.02);
                 let s1 = Vec3::new(0.055, 0.025, 0.02);
                 let s2 = Vec3::new(0.015, -0.065, 0.065);
                 let s3 = Vec3::new(-0.035, -0.050, 0.055);
-                Self::push_local_line(out, shoulder_mat, s0, s1, 0.0055, 0.0055, ink_black);
-                Self::push_local_line(out, shoulder_mat, s1, s2, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, shoulder_mat, s2, s0, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, shoulder_mat, s0, s3, 0.0045, 0.0045, ink_black);
-                Self::push_local_line(out, shoulder_mat, s3, s1, 0.0045, 0.0045, ink_black);
+                Self::push_local_line(out, shoulder_mat, s0, s1, 0.0055 * s, 0.0055 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, s1, s2, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, s2, s0, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, s0, s3, 0.0045 * s, 0.0045 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, s3, s1, 0.0045 * s, 0.0045 * s, ink_black);
             }
             CharacterKind::Female => {
                 // ANCORA 1: Grande fiocco/bandana angolare in cima alla testa (due triangoli a farfalla)
@@ -893,12 +918,12 @@ impl Skeleton {
                 let bow_l2 = Vec3::new(0.075, 0.095, 0.03);
                 let bow_r1 = Vec3::new(-0.085, 0.165, 0.01);
                 let bow_r2 = Vec3::new(-0.075, 0.095, 0.03);
-                Self::push_local_line(out, head_mat, bow_c, bow_l1, 0.005, 0.006, ink_black);
-                Self::push_local_line(out, head_mat, bow_l1, bow_l2, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, head_mat, bow_l2, bow_c, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, head_mat, bow_c, bow_r1, 0.005, 0.006, ink_black);
-                Self::push_local_line(out, head_mat, bow_r1, bow_r2, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, head_mat, bow_r2, bow_c, 0.005, 0.005, ink_black);
+                Self::push_local_line(out, head_mat, bow_c, bow_l1, 0.005 * s, 0.006 * s, ink_black);
+                Self::push_local_line(out, head_mat, bow_l1, bow_l2, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, head_mat, bow_l2, bow_c, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, head_mat, bow_c, bow_r1, 0.005 * s, 0.006 * s, ink_black);
+                Self::push_local_line(out, head_mat, bow_r1, bow_r2, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, head_mat, bow_r2, bow_c, 0.005 * s, 0.005 * s, ink_black);
 
                 // ANCORA 2: Coda di cavallo alta e spigolosa (ancorata al nodo Ponytail 20 che oscilla!)
                 if let Some(pony_joint) = self.joints.get(joint_idx::PONYTAIL) {
@@ -913,7 +938,7 @@ impl Skeleton {
                         Vec3::ZERO,
                     ];
                     for w in p_pts.windows(2) {
-                        Self::push_local_line(out, pm, w[0], w[1], 0.005, 0.005, ink_black);
+                        Self::push_local_line(out, pm, w[0], w[1], 0.005 * s, 0.005 * s, ink_black);
                     }
                 }
 
@@ -921,9 +946,9 @@ impl Skeleton {
                 let c0 = Vec3::new(0.0, 0.025, 0.03);
                 let c_l = Vec3::new(0.075, -0.035, 0.04);
                 let c_r = Vec3::new(-0.075, -0.035, 0.04);
-                Self::push_local_line(out, shoulder_mat, c0, c_l, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, shoulder_mat, c0, c_r, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, shoulder_mat, c_l, c_r, 0.0045, 0.0045, ink_black);
+                Self::push_local_line(out, shoulder_mat, c0, c_l, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, c0, c_r, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, shoulder_mat, c_l, c_r, 0.0045 * s, 0.0045 * s, ink_black);
 
                 // ANCORA 4: Gonna geometrica trapezoidale ancorata a Pelvis
                 let sk_top_l = Vec3::new(0.08, 0.0, 0.0);
@@ -933,14 +958,14 @@ impl Skeleton {
                 let sk_bot_lb = Vec3::new(0.135, -0.12, -0.045);
                 let sk_bot_rb = Vec3::new(-0.135, -0.12, -0.045);
 
-                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lf, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rf, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lb, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rb, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_rf, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lb, sk_bot_rb, 0.005, 0.005, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_lb, 0.0045, 0.0045, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_rf, sk_bot_rb, 0.0045, 0.0045, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lf, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rf, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lb, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rb, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_rf, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_bot_lb, sk_bot_rb, 0.005 * s, 0.005 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_lb, 0.0045 * s, 0.0045 * s, ink_black);
+                Self::push_local_line(out, pelvis_mat, sk_bot_rf, sk_bot_rb, 0.0045 * s, 0.0045 * s, ink_black);
             }
         }
     }
