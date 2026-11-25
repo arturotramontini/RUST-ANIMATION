@@ -65,6 +65,15 @@ impl Expression {
     }
 }
 
+/// Opzioni di rendering del personaggio
+#[derive(Clone, Copy, Debug)]
+pub struct RenderOptions {
+    /// Mostra/nascondi i cerchi meridiani extra intorno alla sfera della testa
+    pub show_head_meridians: bool,
+    /// Mostra/nascondi la coda di cavallo della donna
+    pub show_ponytail: bool,
+}
+
 /// Vincoli angolari in radianti per evitare piegamenti innaturali
 #[derive(Clone, Copy, Debug)]
 pub struct AngleLimits {
@@ -117,13 +126,13 @@ pub struct Joint {
     pub limits: AngleLimits,
     /// Matrice calcolata nello spazio del mondo (aggiornata ad ogni frame)
     pub world_matrix: Mat4,
-    /// Raggio della sfera-snodo (puntino nero) disegnata su questo nodo
+    /// Raggio della sfera-snodo disegnata su questo nodo
     pub joint_radius: f32,
     /// Spessore del segmento (cilindro) che collega il padre a questo nodo
     pub bone_thickness: f32,
 }
 
-/// Struttura allineata a 16 byte pronta per essere copiata in un MTLBuffer / wgpu::Buffer
+/// Struttura per segmenti cilindrici e sfere snodo (Instanced Rendering)
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Pod, Zeroable)]
 pub struct GpuSegmentInstance {
@@ -132,6 +141,16 @@ pub struct GpuSegmentInstance {
     /// Punto di arrivo del segmento (xyz) + spessore cilindro osso (w)
     pub end_and_thickness: [f32; 4],
     /// Colore RGBA del tratto/segmento
+    pub color: [f32; 4],
+}
+
+/// Vertice 3D per le superfici piene (sfera mesh della testa, cappello, fiocco, sciarpa, gonna, piedi)
+/// Renderizzato con Z-buffer attivo per occultare automaticamente tutto ciò che sta dietro!
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+pub struct SolidVertex {
+    pub world_pos: [f32; 3],
+    pub world_normal: [f32; 3],
     pub color: [f32; 4],
 }
 
@@ -145,12 +164,10 @@ pub struct Skeleton {
 }
 
 impl Skeleton {
-    /// Costruisce il personaggio Maschile secondo la tabella esatta della discussione Gemini
     pub fn new_male(root_translation: Vec3) -> Self {
         Self::build(CharacterKind::Male, root_translation)
     }
 
-    /// Costruisce il personaggio Femminile secondo la tabella esatta della discussione Gemini
     pub fn new_female(root_translation: Vec3) -> Self {
         Self::build(CharacterKind::Female, root_translation)
     }
@@ -219,7 +236,7 @@ impl Skeleton {
                 local_rotation: Quat::IDENTITY,
                 limits: AngleLimits::FIXED,
                 world_matrix: Mat4::IDENTITY,
-                joint_radius: 0.0, // La testa viene disegnata come anello/sfera sferoide di raggio 0.11
+                joint_radius: 0.0, // La testa è una sfera 3D con mesh piena
                 bone_thickness: 0.0,
             },
             // 4: Shoulder_L
@@ -239,7 +256,6 @@ impl Skeleton {
                 parent: Some(joint_idx::SHOULDER_L),
                 rest_offset: Vec3::new(0.0, upper_arm_y, 0.0),
                 local_rotation: Quat::IDENTITY,
-                // Cerniera gomito: solo flessione in avanti (asse X negativo)
                 limits: AngleLimits::new_deg((-145.0, 0.0, 0.0), (0.0, 0.0, 0.0)),
                 world_matrix: Mat4::IDENTITY,
                 joint_radius: joint_r,
@@ -328,7 +344,6 @@ impl Skeleton {
                 parent: Some(joint_idx::HIP_L),
                 rest_offset: Vec3::new(0.0, thigh_y, 0.0),
                 local_rotation: Quat::IDENTITY,
-                // Cerniera ginocchio: solo flessione indietro (asse X positivo)
                 limits: AngleLimits::new_deg((0.0, 0.0, 0.0), (145.0, 0.0, 0.0)),
                 world_matrix: Mat4::IDENTITY,
                 joint_radius: joint_r,
@@ -411,7 +426,7 @@ impl Skeleton {
                 local_rotation: Quat::IDENTITY,
                 limits: AngleLimits::new_deg((-60.0, -45.0, -45.0), (60.0, 45.0, 45.0)),
                 world_matrix: Mat4::IDENTITY,
-                joint_radius: joint_r * 0.85,
+                joint_radius: 0.0,
                 bone_thickness: 0.0,
             });
         }
@@ -426,12 +441,10 @@ impl Skeleton {
         skel
     }
 
-    /// Modifica la scala del personaggio rispetto all'ambiente mantenendola in un intervallo sicuro
     pub fn adjust_scale(&mut self, delta: f32) {
         self.scale = (self.scale + delta).clamp(0.25, 3.5);
     }
 
-    /// Imposta la rotazione locale di un nodo applicando i limiti DOF (in angoli di Eulero XYZ)
     pub fn set_joint_euler(&mut self, idx: usize, euler_xyz: Vec3) {
         if let Some(j) = self.joints.get_mut(idx) {
             let clamped = j.limits.clamp_euler(euler_xyz);
@@ -439,20 +452,16 @@ impl Skeleton {
         }
     }
 
-    /// Resetta tutte le rotazioni alla I-Pose neutra
     pub fn reset_pose(&mut self) {
         for j in &mut self.joints {
             j.local_rotation = Quat::IDENTITY;
         }
     }
 
-    /// Calcola la Cinematica Diretta (Forward Kinematics) dal nodo Pelvis (Root) alle foglie
     pub fn update_kinematics(&mut self, pelvis_offset: Vec3) {
         let s = self.scale;
         for i in 0..self.joints.len() {
             let local_mat = if i == joint_idx::PELVIS {
-                // La posizione sul pavimento (root_translation) resta fissa nell'ambiente,
-                // mentre l'altezza del bacino, i movimenti e tutto l'albero dei figli scalano di `s`
                 let world_pos =
                     self.root_translation + (self.joints[i].rest_offset + pelvis_offset) * s;
                 Mat4::from_scale_rotation_translation(
@@ -474,17 +483,33 @@ impl Skeleton {
         }
     }
 
-    /// Genera tutti i segmenti GPU (ossa + snodi + testa + ancore di riconoscibilità + espressione)
-    pub fn append_gpu_segments(
+    /// Genera:
+    /// - `out_segments`: cilindri sottili (1/3) per le ossa/tratti e sfere sugli snodi
+    /// - `out_solids`: mesh 3D con superfici piene (sfera testa + cappello/fiocco/sciarpa/gonna/piedi/coda)
+    ///   che scrivono nello Z-buffer per nascondere automaticamente le parti posteriori!
+    pub fn append_gpu_geometry(
         &self,
         expression: Expression,
-        out: &mut Vec<GpuSegmentInstance>,
+        opts: RenderOptions,
+        out_segments: &mut Vec<GpuSegmentInstance>,
+        out_solids: &mut Vec<SolidVertex>,
     ) {
-        let ink_black = [0.08, 0.08, 0.10, 1.0];
-        let accent_dark = [0.16, 0.15, 0.18, 1.0];
-        let s = self.scale;
+        // Palette per sfondo trasparente/nero:
+        // - line_light: tratti chiari (ossa, contorni, dettagli sopra le superfici)
+        // - head_surface: superficie piena della sfera della testa (grigio medio-scuro opaco che occulta il retro con lo Z-buffer
+        //   e fa risaltare gli occhi/bocca chiari sulla parte anteriore!)
+        // - prop_fill: riempimento superfici piene di cappello, fiocco, sciarpa, gonna, coda, piedi
+        let line_light = [0.90, 0.91, 0.94, 1.0];
+        let accent_line = [0.70, 0.72, 0.78, 1.0];
+        let head_surface = [0.24, 0.26, 0.31, 1.0];
+        let prop_fill = [0.34, 0.37, 0.44, 1.0];
+        let prop_dark_fill = [0.20, 0.22, 0.27, 1.0];
 
-        // 1. Ossa principali dello scheletro e snodi (puntini neri)
+        // Spessore dei tratti a 1/3
+        let s = self.scale * (1.0 / 3.0);
+        let s_dot = self.scale * 0.45;
+
+        // 1. Ossa principali dello scheletro e snodi
         for (i, joint) in self.joints.iter().enumerate() {
             let end_pos = joint.world_matrix.transform_point3(Vec3::ZERO);
 
@@ -493,12 +518,12 @@ impl Skeleton {
                     let start_pos = self.joints[parent_idx]
                         .world_matrix
                         .transform_point3(Vec3::ZERO);
-                    out.push(GpuSegmentInstance {
+                    out_segments.push(GpuSegmentInstance {
                         start_and_radius: [
                             start_pos.x,
                             start_pos.y,
                             start_pos.z,
-                            self.joints[parent_idx].joint_radius * s,
+                            self.joints[parent_idx].joint_radius * s_dot,
                         ],
                         end_and_thickness: [
                             end_pos.x,
@@ -506,468 +531,716 @@ impl Skeleton {
                             end_pos.z,
                             joint.bone_thickness * s,
                         ],
-                        color: ink_black,
+                        color: line_light,
                     });
                 }
             }
 
-            // Sfera-snodo anche per i nodi terminali
             if joint.joint_radius > 0.0 {
-                out.push(GpuSegmentInstance {
-                    start_and_radius: [end_pos.x, end_pos.y, end_pos.z, joint.joint_radius * s],
+                out_segments.push(GpuSegmentInstance {
+                    start_and_radius: [
+                        end_pos.x,
+                        end_pos.y,
+                        end_pos.z,
+                        joint.joint_radius * s_dot,
+                    ],
                     end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0],
-                    color: ink_black,
+                    color: line_light,
                 });
             }
 
-            // Piccoli triangoli/pettini geometrici per mani e piedi
+            // Mani: triangolo palmo pieno + dita sottili
             if i == joint_idx::HAND_L || i == joint_idx::HAND_R {
                 let sign = if i == joint_idx::HAND_L { 1.0 } else { -1.0 };
                 let m = joint.world_matrix;
-                Self::push_local_line(
-                    out,
-                    m,
-                    Vec3::ZERO,
-                    Vec3::new(0.015 * sign, -0.025, 0.015),
-                    0.004 * s,
-                    0.0,
-                    ink_black,
-                );
-                Self::push_local_line(
-                    out,
-                    m,
-                    Vec3::ZERO,
-                    Vec3::new(0.0, -0.03, 0.0),
-                    0.004 * s,
-                    0.0,
-                    ink_black,
-                );
-                Self::push_local_line(
-                    out,
-                    m,
-                    Vec3::ZERO,
-                    Vec3::new(-0.012 * sign, -0.022, -0.012),
-                    0.004 * s,
-                    0.0,
-                    ink_black,
-                );
+                let h0 = Vec3::ZERO;
+                let h1 = Vec3::new(0.015 * sign, -0.025, 0.015);
+                let h2 = Vec3::new(0.0, -0.03, 0.0);
+                let h3 = Vec3::new(-0.012 * sign, -0.022, -0.012);
+
+                Self::push_solid_triangle_two_sided(out_solids, m, h0, h1, h2, prop_fill);
+                Self::push_solid_triangle_two_sided(out_solids, m, h0, h2, h3, prop_fill);
+
+                Self::push_local_line(out_segments, m, h0, h1, 0.004 * s, 0.0, line_light);
+                Self::push_local_line(out_segments, m, h0, h2, 0.004 * s, 0.0, line_light);
+                Self::push_local_line(out_segments, m, h0, h3, 0.004 * s, 0.0, line_light);
             }
 
+            // Piedi: prisma/triangolo a superficie piena + bordo chiaro
             if i == joint_idx::FOOT_L || i == joint_idx::FOOT_R {
-                // Chiude il triangolo piede tra caviglia, tallone e punta
-                let ankle_pos = self.joints[joint.parent.unwrap()]
-                    .world_matrix
-                    .transform_point3(Vec3::ZERO);
-                let heel_pos = self.joints[joint.parent.unwrap()]
-                    .world_matrix
-                    .transform_point3(Vec3::new(0.0, -0.04, -0.02));
-                out.push(GpuSegmentInstance {
-                    start_and_radius: [ankle_pos.x, ankle_pos.y, ankle_pos.z, 0.0],
-                    end_and_thickness: [heel_pos.x, heel_pos.y, heel_pos.z, 0.005 * s],
-                    color: ink_black,
-                });
-                out.push(GpuSegmentInstance {
-                    start_and_radius: [heel_pos.x, heel_pos.y, heel_pos.z, 0.006 * s],
-                    end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0055 * s],
-                    color: ink_black,
-                });
+                let ankle_mat = self.joints[joint.parent.unwrap()].world_matrix;
+                let ankle_local = Vec3::ZERO;
+                let heel_local = Vec3::new(0.0, -0.04, -0.02);
+                let toe_local = joint.rest_offset;
+
+                // Superficie piena del piede
+                Self::push_solid_triangle_two_sided(
+                    out_solids,
+                    ankle_mat,
+                    ankle_local,
+                    heel_local,
+                    toe_local,
+                    prop_fill,
+                );
+
+                // Contorno sottile del piede
+                Self::push_local_line(
+                    out_segments,
+                    ankle_mat,
+                    ankle_local,
+                    heel_local,
+                    0.005 * s,
+                    0.0,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    ankle_mat,
+                    heel_local,
+                    toe_local,
+                    0.0055 * s,
+                    0.006 * s_dot,
+                    line_light,
+                );
             }
         }
 
-        // 2. Testa sferoide geometrica (raggio 0.11)
+        // 2. TESTA: Sfera 3D con mesh a superficie piena (raggio 0.11)
+        // Scrive nello Z-buffer così qualunque cosa dietro la testa (o gli occhi quando vista da dietro!)
+        // viene automaticamente nascosta!
         let head_mat = self.joints[joint_idx::HEAD_CENTER].world_matrix;
         let head_r = 0.11;
-        let ring_steps = 20;
-        // Cerchio principale (piano XY) + meridiani sottili per volume 3D filiforme
+        Self::push_solid_sphere_mesh(out_solids, head_mat, head_r * 0.985, 16, 24, head_surface);
+
+        // Cerchio di contorno XY (ed eventuale opzione H per i meridiani)
+        let ring_steps = 24;
         for step_idx in 0..ring_steps {
             let a0 = (step_idx as f32 / ring_steps as f32) * std::f32::consts::TAU;
             let a1 = ((step_idx + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
 
-            // Profilo frontale XY
             let p0_xy = Vec3::new(a0.cos() * head_r, a0.sin() * head_r, 0.0);
             let p1_xy = Vec3::new(a1.cos() * head_r, a1.sin() * head_r, 0.0);
-            Self::push_local_line(out, head_mat, p0_xy, p1_xy, 0.0055 * s, 0.0055 * s, ink_black);
+            Self::push_local_line(
+                out_segments,
+                head_mat,
+                p0_xy,
+                p1_xy,
+                0.0055 * s,
+                0.0055 * s,
+                line_light,
+            );
 
-            // Profilo sagittale YZ
-            let p0_yz = Vec3::new(0.0, a0.sin() * head_r, a0.cos() * head_r);
-            let p1_yz = Vec3::new(0.0, a1.sin() * head_r, a1.cos() * head_r);
-            Self::push_local_line(out, head_mat, p0_yz, p1_yz, 0.0038 * s, 0.0038 * s, accent_dark);
+            if opts.show_head_meridians {
+                let p0_yz = Vec3::new(0.0, a0.sin() * head_r, a0.cos() * head_r);
+                let p1_yz = Vec3::new(0.0, a1.sin() * head_r, a1.cos() * head_r);
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    p0_yz,
+                    p1_yz,
+                    0.0038 * s,
+                    0.0038 * s,
+                    accent_line,
+                );
 
-            // Parallelo equatoriale XZ
-            let p0_xz = Vec3::new(a0.cos() * head_r, 0.0, a0.sin() * head_r);
-            let p1_xz = Vec3::new(a1.cos() * head_r, 0.0, a1.sin() * head_r);
-            Self::push_local_line(out, head_mat, p0_xz, p1_xz, 0.0038 * s, 0.0038 * s, accent_dark);
+                let p0_xz = Vec3::new(a0.cos() * head_r, 0.0, a0.sin() * head_r);
+                let p1_xz = Vec3::new(a1.cos() * head_r, 0.0, a1.sin() * head_r);
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    p0_xz,
+                    p1_xz,
+                    0.0038 * s,
+                    0.0038 * s,
+                    accent_line,
+                );
+            }
         }
 
-        // 3. Espressioni facciali (Occhi, Sopracciglia, Naso geometrico, Bocca)
-        let face_z = head_r * 0.96;
-        // Naso geometrico a piccolo prisma/angolo
-        Self::push_local_line(
-            out,
-            head_mat,
-            Vec3::new(0.0, 0.015, face_z),
-            Vec3::new(0.0, -0.012, face_z + 0.032),
-            0.0045 * s,
-            0.005 * s,
-            ink_black,
-        );
-        Self::push_local_line(
-            out,
-            head_mat,
-            Vec3::new(0.0, -0.012, face_z + 0.032),
-            Vec3::new(0.0, -0.018, face_z),
-            0.0045 * s,
-            0.0,
-            ink_black,
-        );
+        // 3. Espressioni facciali adagiate sulla superficie anteriore della sfera della testa
+        // (Quando ruoti la visuale dietro la testa, la sfera piena della testa le nasconde grazie allo Z-buffer!)
+        let project_on_head = |x: f32, y: f32, extra_z: f32| -> Vec3 {
+            let r_sq = (head_r * head_r - x * x - y * y).max(0.0001);
+            Vec3::new(x, y, r_sq.sqrt() + extra_z)
+        };
 
+        // Naso geometrico (piccola piramide a superficie piena + spigolo chiaro)
+        let n_top = project_on_head(0.0, 0.018, 0.002);
+        let n_tip = project_on_head(0.0, -0.010, 0.032);
+        let n_bot = project_on_head(0.0, -0.020, 0.002);
+        let n_l = project_on_head(0.012, -0.014, 0.002);
+        let n_r = project_on_head(-0.012, -0.014, 0.002);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, n_top, n_l, n_tip, prop_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, n_top, n_tip, n_r, prop_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, n_l, n_bot, n_tip, prop_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, n_r, n_tip, n_bot, prop_fill);
+        Self::push_local_line(out_segments, head_mat, n_top, n_tip, 0.0045 * s, 0.005 * s, line_light);
+        Self::push_local_line(out_segments, head_mat, n_tip, n_bot, 0.0045 * s, 0.0, line_light);
+
+        let f_eps = 0.0035;
         match expression {
             Expression::Calm => {
-                // Occhi: due punti neri
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011 * s, ink_black);
-                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.022, face_z), 0.011 * s, ink_black);
-                // Sopracciglia: linee dritte rilassate
-                Self::push_local_line(
-                    out,
+                Self::push_local_dot(
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.022, 0.045, face_z),
-                    Vec3::new(0.055, 0.043, face_z),
+                    project_on_head(0.038, 0.022, f_eps),
+                    0.011 * s_dot,
+                    line_light,
+                );
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_on_head(-0.038, 0.022, f_eps),
+                    0.011 * s_dot,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_on_head(0.022, 0.045, f_eps),
+                    project_on_head(0.055, 0.043, f_eps),
                     0.004 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.022, 0.045, face_z),
-                    Vec3::new(-0.055, 0.043, face_z),
+                    project_on_head(-0.022, 0.045, f_eps),
+                    project_on_head(-0.055, 0.043, f_eps),
                     0.004 * s,
                     0.0,
-                    ink_black,
-                );
-                // Bocca: tratto calmo leggermente curvo/spezzato
-                Self::push_local_line(
-                    out,
-                    head_mat,
-                    Vec3::new(-0.028, -0.045, face_z),
-                    Vec3::new(0.0, -0.050, face_z),
-                    0.0045 * s,
-                    0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.0, -0.050, face_z),
-                    Vec3::new(0.028, -0.043, face_z),
+                    project_on_head(-0.028, -0.045, f_eps),
+                    project_on_head(0.0, -0.050, f_eps),
                     0.0045 * s,
                     0.0,
-                    ink_black,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_on_head(0.0, -0.050, f_eps),
+                    project_on_head(0.028, -0.043, f_eps),
+                    0.0045 * s,
+                    0.0,
+                    line_light,
                 );
             }
             Expression::Angry => {
-                // Occhi socchiusi a trattino
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.025, 0.020, face_z),
-                    Vec3::new(0.052, 0.024, face_z),
+                    project_on_head(0.025, 0.020, f_eps),
+                    project_on_head(0.052, 0.024, f_eps),
                     0.0055 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.025, 0.020, face_z),
-                    Vec3::new(-0.052, 0.024, face_z),
+                    project_on_head(-0.025, 0.020, f_eps),
+                    project_on_head(-0.052, 0.024, f_eps),
                     0.0055 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
-                // Sopracciglia a V molto inclinate
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.015, 0.030, face_z + 0.005),
-                    Vec3::new(0.060, 0.058, face_z),
+                    project_on_head(0.015, 0.030, f_eps),
+                    project_on_head(0.060, 0.058, f_eps),
                     0.0055 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.015, 0.030, face_z + 0.005),
-                    Vec3::new(-0.060, 0.058, face_z),
+                    project_on_head(-0.015, 0.030, f_eps),
+                    project_on_head(-0.060, 0.058, f_eps),
                     0.0055 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
-                // Bocca digrignata a zig-zag spigoloso
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.038, -0.055, face_z),
-                    Vec3::new(-0.015, -0.040, face_z),
+                    project_on_head(-0.038, -0.055, f_eps),
+                    project_on_head(-0.015, -0.040, f_eps),
                     0.005 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.015, -0.040, face_z),
-                    Vec3::new(0.015, -0.052, face_z),
+                    project_on_head(-0.015, -0.040, f_eps),
+                    project_on_head(0.015, -0.052, f_eps),
                     0.005 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.015, -0.052, face_z),
-                    Vec3::new(0.038, -0.042, face_z),
+                    project_on_head(0.015, -0.052, f_eps),
+                    project_on_head(0.038, -0.042, f_eps),
                     0.005 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
             }
             Expression::Surprised => {
-                // Occhi spalancati
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.025, face_z), 0.016 * s, ink_black);
-                Self::push_local_dot(out, head_mat, Vec3::new(-0.038, 0.025, face_z), 0.016 * s, ink_black);
-                // Sopracciglia altissime ad arco spezzato
-                Self::push_local_line(
-                    out,
+                Self::push_local_dot(
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.020, 0.062, face_z),
-                    Vec3::new(0.058, 0.058, face_z),
-                    0.0045 * s,
-                    0.0,
-                    ink_black,
+                    project_on_head(0.038, 0.025, f_eps),
+                    0.016 * s_dot,
+                    line_light,
+                );
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_on_head(-0.038, 0.025, f_eps),
+                    0.016 * s_dot,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.020, 0.062, face_z),
-                    Vec3::new(-0.058, 0.058, face_z),
+                    project_on_head(0.020, 0.062, f_eps),
+                    project_on_head(0.058, 0.058, f_eps),
                     0.0045 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
-                // Bocca a rombo/cerchietto aperto ("O")
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_on_head(-0.020, 0.062, f_eps),
+                    project_on_head(-0.058, 0.058, f_eps),
+                    0.0045 * s,
+                    0.0,
+                    line_light,
+                );
+                // Bocca a rombo pieno scuro + contorno chiaro
                 let m_pts = [
-                    Vec3::new(0.0, -0.032, face_z),
-                    Vec3::new(0.022, -0.050, face_z),
-                    Vec3::new(0.0, -0.068, face_z),
-                    Vec3::new(-0.022, -0.050, face_z),
+                    project_on_head(0.0, -0.032, f_eps),
+                    project_on_head(0.022, -0.050, f_eps),
+                    project_on_head(0.0, -0.068, f_eps),
+                    project_on_head(-0.022, -0.050, f_eps),
                 ];
+                Self::push_solid_quad_two_sided(
+                    out_solids,
+                    head_mat,
+                    m_pts[0],
+                    m_pts[1],
+                    m_pts[2],
+                    m_pts[3],
+                    prop_dark_fill,
+                );
                 for k in 0..4 {
                     Self::push_local_line(
-                        out,
+                        out_segments,
                         head_mat,
                         m_pts[k],
                         m_pts[(k + 1) % 4],
                         0.0045 * s,
                         0.0045 * s,
-                        ink_black,
+                        line_light,
                     );
                 }
             }
             Expression::Smirk => {
-                // Occhi: uno normale, uno strizzato a ">"
-                Self::push_local_dot(out, head_mat, Vec3::new(0.038, 0.022, face_z), 0.011 * s, ink_black);
-                Self::push_local_line(
-                    out,
+                Self::push_local_dot(
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.052, 0.030, face_z),
-                    Vec3::new(-0.026, 0.022, face_z),
-                    0.0045 * s,
-                    0.0,
-                    ink_black,
+                    project_on_head(0.038, 0.022, f_eps),
+                    0.011 * s_dot,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.026, 0.022, face_z),
-                    Vec3::new(-0.052, 0.014, face_z),
+                    project_on_head(-0.052, 0.030, f_eps),
+                    project_on_head(-0.026, 0.022, f_eps),
                     0.0045 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
-                // Sopracciglio asimmetrico alzato
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.020, 0.045, face_z),
-                    Vec3::new(0.058, 0.060, face_z),
+                    project_on_head(-0.026, 0.022, f_eps),
+                    project_on_head(-0.052, 0.014, f_eps),
                     0.0045 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.020, 0.042, face_z),
-                    Vec3::new(-0.055, 0.040, face_z),
+                    project_on_head(0.020, 0.045, f_eps),
+                    project_on_head(0.058, 0.060, f_eps),
                     0.0045 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
-                // Ghigno beffardo obliquo
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(-0.025, -0.052, face_z),
-                    Vec3::new(0.015, -0.048, face_z),
+                    project_on_head(-0.020, 0.042, f_eps),
+                    project_on_head(-0.055, 0.040, f_eps),
+                    0.0045 * s,
+                    0.0,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_on_head(-0.025, -0.052, f_eps),
+                    project_on_head(0.015, -0.048, f_eps),
                     0.005 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
                 Self::push_local_line(
-                    out,
+                    out_segments,
                     head_mat,
-                    Vec3::new(0.015, -0.048, face_z),
-                    Vec3::new(0.042, -0.030, face_z),
+                    project_on_head(0.015, -0.048, f_eps),
+                    project_on_head(0.042, -0.030, f_eps),
                     0.005 * s,
                     0.0,
-                    ink_black,
+                    line_light,
                 );
             }
         }
 
-        // 4. Ancore Visive Specifiche (Maschile vs Femminile)
+        // 4. Ancore Visive Specifiche (Maschile vs Femminile) con Superfici Piene + Contorni Sottili
         let shoulder_mat = self.joints[joint_idx::SHOULDER_CENTER].world_matrix;
         let pelvis_mat = self.joints[joint_idx::PELVIS].world_matrix;
 
         match self.kind {
             CharacterKind::Male => {
-                // ANCORA 1: Cappellino piatto a trapezio in cima alla testa
-                let hat_pts = [
-                    Vec3::new(-0.085, 0.095, 0.02),
-                    Vec3::new(0.085, 0.095, 0.02),
-                    Vec3::new(0.065, 0.145, 0.0),
-                    Vec3::new(-0.065, 0.145, 0.0),
-                ];
-                for k in 0..4 {
-                    Self::push_local_line(
-                        out,
-                        head_mat,
-                        hat_pts[k],
-                        hat_pts[(k + 1) % 4],
-                        0.0055 * s,
-                        0.006 * s,
-                        ink_black,
-                    );
-                }
-                // Visiera sporgente in avanti
-                Self::push_local_line(
-                    out,
-                    head_mat,
-                    Vec3::new(-0.085, 0.095, 0.02),
-                    Vec3::new(0.0, 0.090, 0.135),
-                    0.005 * s,
-                    0.0,
-                    ink_black,
-                );
-                Self::push_local_line(
-                    out,
-                    head_mat,
-                    Vec3::new(0.085, 0.095, 0.02),
-                    Vec3::new(0.0, 0.090, 0.135),
-                    0.005 * s,
-                    0.0,
-                    ink_black,
-                );
+                // ANCORA 1: Cappellino piatto a trapezio 3D con superfici piene + visiera piena
+                let h_bf_l = Vec3::new(-0.085, 0.095, 0.045);
+                let h_bf_r = Vec3::new(0.085, 0.095, 0.045);
+                let h_bb_l = Vec3::new(-0.085, 0.095, -0.045);
+                let h_bb_r = Vec3::new(0.085, 0.095, -0.045);
 
-                // ANCORA 2: Ciuffo di capelli a zig-zag spigolosi che spunta dal cappello
-                let hair_zz = [
-                    Vec3::new(0.055, 0.095, 0.05),
-                    Vec3::new(0.115, 0.110, 0.07),
-                    Vec3::new(0.075, 0.075, 0.06),
-                    Vec3::new(0.125, 0.080, 0.08),
-                    Vec3::new(0.080, 0.055, 0.05),
-                ];
-                for w in hair_zz.windows(2) {
-                    Self::push_local_line(out, head_mat, w[0], w[1], 0.0045 * s, 0.0045 * s, ink_black);
+                let h_tf_l = Vec3::new(-0.065, 0.145, 0.035);
+                let h_tf_r = Vec3::new(0.065, 0.145, 0.035);
+                let h_tb_l = Vec3::new(-0.065, 0.145, -0.035);
+                let h_tb_r = Vec3::new(0.065, 0.145, -0.035);
+
+                let visor_tip = Vec3::new(0.0, 0.090, 0.145);
+
+                // Facce piene del cappello
+                Self::push_solid_quad_two_sided(out_solids, head_mat, h_bf_l, h_bf_r, h_tf_r, h_tf_l, prop_fill);
+                Self::push_solid_quad_two_sided(out_solids, head_mat, h_bb_r, h_bb_l, h_tb_l, h_tb_r, prop_fill);
+                Self::push_solid_quad_two_sided(out_solids, head_mat, h_bb_l, h_bf_l, h_tf_l, h_tb_l, prop_fill);
+                Self::push_solid_quad_two_sided(out_solids, head_mat, h_bf_r, h_bb_r, h_tb_r, h_tf_r, prop_fill);
+                Self::push_solid_quad_two_sided(out_solids, head_mat, h_tf_l, h_tf_r, h_tb_r, h_tb_l, prop_fill);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, h_bf_l, h_bf_r, visor_tip, prop_dark_fill);
+
+                // Spigoli chiari del cappello
+                for (a, b) in [
+                    (h_bf_l, h_bf_r),
+                    (h_bf_r, h_tf_r),
+                    (h_tf_r, h_tf_l),
+                    (h_tf_l, h_bf_l),
+                    (h_bf_l, visor_tip),
+                    (h_bf_r, visor_tip),
+                ] {
+                    Self::push_local_line(out_segments, head_mat, a, b, 0.005 * s, 0.005 * s, line_light);
+                }
+
+                // ANCORA 2: Ciuffo di capelli a triangoli pieni spigolosi
+                let hz0 = Vec3::new(0.055, 0.095, 0.05);
+                let hz1 = Vec3::new(0.118, 0.112, 0.07);
+                let hz2 = Vec3::new(0.075, 0.075, 0.06);
+                let hz3 = Vec3::new(0.128, 0.080, 0.08);
+                let hz4 = Vec3::new(0.080, 0.055, 0.05);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, hz0, hz1, hz2, prop_dark_fill);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, hz2, hz3, hz4, prop_dark_fill);
+                for w in [hz0, hz1, hz2, hz3, hz4].windows(2) {
+                    Self::push_local_line(out_segments, head_mat, w[0], w[1], 0.0045 * s, 0.0045 * s, line_light);
                 }
 
                 // ANCORA 3: Pipa a "L" attaccata alla bocca
-                let pipe_start = Vec3::new(0.025, -0.048, face_z);
-                let pipe_corner = Vec3::new(0.065, -0.058, face_z + 0.055);
-                let pipe_bowl = Vec3::new(0.065, -0.022, face_z + 0.055);
-                Self::push_local_line(out, head_mat, pipe_start, pipe_corner, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, head_mat, pipe_corner, pipe_bowl, 0.008 * s, 0.009 * s, ink_black);
+                let pipe_start = project_on_head(0.025, -0.048, f_eps);
+                let pipe_corner = Vec3::new(0.065, -0.058, head_r + 0.055);
+                let pipe_bowl = Vec3::new(0.065, -0.022, head_r + 0.055);
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    pipe_start,
+                    pipe_corner,
+                    0.005 * s,
+                    0.005 * s,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    pipe_corner,
+                    pipe_bowl,
+                    0.012 * s,
+                    0.013 * s,
+                    line_light,
+                );
 
-                // ANCORA 4: Sciarpa/fazzoletto al collo (due triangoli sovrapposti)
-                let s0 = Vec3::new(-0.055, 0.025, 0.02);
-                let s1 = Vec3::new(0.055, 0.025, 0.02);
-                let s2 = Vec3::new(0.015, -0.065, 0.065);
-                let s3 = Vec3::new(-0.035, -0.050, 0.055);
-                Self::push_local_line(out, shoulder_mat, s0, s1, 0.0055 * s, 0.0055 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, s1, s2, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, s2, s0, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, s0, s3, 0.0045 * s, 0.0045 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, s3, s1, 0.0045 * s, 0.0045 * s, ink_black);
+                // ANCORA 4: Sciarpa/fazzoletto al collo (due triangoli sovrapposti a superficie piena)
+                let s0 = Vec3::new(-0.058, 0.025, 0.025);
+                let s1 = Vec3::new(0.058, 0.025, 0.025);
+                let s2 = Vec3::new(0.015, -0.068, 0.068);
+                let s3 = Vec3::new(-0.038, -0.052, 0.058);
+                Self::push_solid_triangle_two_sided(out_solids, shoulder_mat, s0, s1, s2, prop_fill);
+                Self::push_solid_triangle_two_sided(out_solids, shoulder_mat, s0, s3, s1, prop_dark_fill);
+
+                Self::push_local_line(out_segments, shoulder_mat, s0, s1, 0.0055 * s, 0.0055 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, s1, s2, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, s2, s0, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, s0, s3, 0.0045 * s, 0.0045 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, s3, s1, 0.0045 * s, 0.0045 * s, line_light);
             }
             CharacterKind::Female => {
-                // ANCORA 1: Grande fiocco/bandana angolare in cima alla testa (due triangoli a farfalla)
-                let bow_c = Vec3::new(0.0, 0.112, 0.02);
-                let bow_l1 = Vec3::new(0.085, 0.165, 0.01);
-                let bow_l2 = Vec3::new(0.075, 0.095, 0.03);
-                let bow_r1 = Vec3::new(-0.085, 0.165, 0.01);
-                let bow_r2 = Vec3::new(-0.075, 0.095, 0.03);
-                Self::push_local_line(out, head_mat, bow_c, bow_l1, 0.005 * s, 0.006 * s, ink_black);
-                Self::push_local_line(out, head_mat, bow_l1, bow_l2, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, head_mat, bow_l2, bow_c, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, head_mat, bow_c, bow_r1, 0.005 * s, 0.006 * s, ink_black);
-                Self::push_local_line(out, head_mat, bow_r1, bow_r2, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, head_mat, bow_r2, bow_c, 0.005 * s, 0.005 * s, ink_black);
+                // ANCORA 1: Grande fiocco/bandana angolare in cima alla testa (due triangoli pieni a farfalla)
+                let bow_c = Vec3::new(0.0, 0.112, 0.025);
+                let bow_l1 = Vec3::new(0.088, 0.168, 0.015);
+                let bow_l2 = Vec3::new(0.078, 0.095, 0.035);
+                let bow_r1 = Vec3::new(-0.088, 0.168, 0.015);
+                let bow_r2 = Vec3::new(-0.078, 0.095, 0.035);
 
-                // ANCORA 2: Coda di cavallo alta e spigolosa (ancorata al nodo Ponytail 20 che oscilla!)
-                if let Some(pony_joint) = self.joints.get(joint_idx::PONYTAIL) {
-                    let pm = pony_joint.world_matrix;
-                    let p_pts = [
-                        Vec3::ZERO,
-                        Vec3::new(0.03, 0.06, -0.06),
-                        Vec3::new(-0.02, 0.01, -0.12),
-                        Vec3::new(0.02, -0.06, -0.18),
-                        Vec3::new(0.0, -0.13, -0.22),
-                        Vec3::new(-0.025, -0.04, -0.13),
-                        Vec3::ZERO,
-                    ];
-                    for w in p_pts.windows(2) {
-                        Self::push_local_line(out, pm, w[0], w[1], 0.005 * s, 0.005 * s, ink_black);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, bow_c, bow_l1, bow_l2, prop_fill);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, bow_c, bow_r2, bow_r1, prop_fill);
+
+                Self::push_local_line(out_segments, head_mat, bow_c, bow_l1, 0.005 * s, 0.006 * s_dot, line_light);
+                Self::push_local_line(out_segments, head_mat, bow_l1, bow_l2, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, head_mat, bow_l2, bow_c, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, head_mat, bow_c, bow_r1, 0.005 * s, 0.006 * s_dot, line_light);
+                Self::push_local_line(out_segments, head_mat, bow_r1, bow_r2, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, head_mat, bow_r2, bow_c, 0.005 * s, 0.005 * s, line_light);
+
+                // ANCORA 2: Coda di cavallo alta e spigolosa (OPZIONALE tramite tasto [P])
+                if opts.show_ponytail {
+                    if let Some(pony_joint) = self.joints.get(joint_idx::PONYTAIL) {
+                        let pm = pony_joint.world_matrix;
+                        let p0 = Vec3::ZERO;
+                        let p1 = Vec3::new(0.03, 0.06, -0.06);
+                        let p2 = Vec3::new(-0.02, 0.01, -0.12);
+                        let p3 = Vec3::new(0.02, -0.06, -0.18);
+                        let p4 = Vec3::new(0.0, -0.13, -0.22);
+                        let p5 = Vec3::new(-0.025, -0.04, -0.13);
+
+                        // Superfici piene dei segmenti spigolosi della coda
+                        Self::push_solid_triangle_two_sided(out_solids, pm, p0, p1, p2, prop_dark_fill);
+                        Self::push_solid_triangle_two_sided(out_solids, pm, p0, p2, p5, prop_fill);
+                        Self::push_solid_triangle_two_sided(out_solids, pm, p2, p3, p5, prop_dark_fill);
+                        Self::push_solid_triangle_two_sided(out_solids, pm, p3, p4, p5, prop_fill);
+
+                        let p_pts = [p0, p1, p2, p3, p4, p5, p0];
+                        for w in p_pts.windows(2) {
+                            Self::push_local_line(
+                                out_segments,
+                                pm,
+                                w[0],
+                                w[1],
+                                0.005 * s,
+                                0.005 * s,
+                                line_light,
+                            );
+                        }
                     }
                 }
 
-                // ANCORA 3: Colletto / bandana triangolare svasata
+                // ANCORA 3: Colletto / bandana triangolare svasata a superficie piena
                 let c0 = Vec3::new(0.0, 0.025, 0.03);
-                let c_l = Vec3::new(0.075, -0.035, 0.04);
-                let c_r = Vec3::new(-0.075, -0.035, 0.04);
-                Self::push_local_line(out, shoulder_mat, c0, c_l, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, c0, c_r, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, shoulder_mat, c_l, c_r, 0.0045 * s, 0.0045 * s, ink_black);
+                let c_l = Vec3::new(0.075, -0.035, 0.045);
+                let c_r = Vec3::new(-0.075, -0.035, 0.045);
+                Self::push_solid_triangle_two_sided(out_solids, shoulder_mat, c0, c_l, c_r, prop_fill);
+                Self::push_local_line(out_segments, shoulder_mat, c0, c_l, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, c0, c_r, 0.005 * s, 0.005 * s, line_light);
+                Self::push_local_line(out_segments, shoulder_mat, c_l, c_r, 0.0045 * s, 0.0045 * s, line_light);
 
-                // ANCORA 4: Gonna geometrica trapezoidale ancorata a Pelvis
-                let sk_top_l = Vec3::new(0.08, 0.0, 0.0);
-                let sk_top_r = Vec3::new(-0.08, 0.0, 0.0);
-                let sk_bot_lf = Vec3::new(0.135, -0.12, 0.045);
-                let sk_bot_rf = Vec3::new(-0.135, -0.12, 0.045);
-                let sk_bot_lb = Vec3::new(0.135, -0.12, -0.045);
-                let sk_bot_rb = Vec3::new(-0.135, -0.12, -0.045);
+                // ANCORA 4: Gonna geometrica trapezoidale 3D a superfici piene (occulta l'interno coscia con lo Z-buffer!)
+                let sk_top_lf = Vec3::new(0.08, 0.0, 0.025);
+                let sk_top_rf = Vec3::new(-0.08, 0.0, 0.025);
+                let sk_top_lb = Vec3::new(0.08, 0.0, -0.025);
+                let sk_top_rb = Vec3::new(-0.08, 0.0, -0.025);
 
-                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lf, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rf, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_l, sk_bot_lb, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_top_r, sk_bot_rb, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_rf, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lb, sk_bot_rb, 0.005 * s, 0.005 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_lf, sk_bot_lb, 0.0045 * s, 0.0045 * s, ink_black);
-                Self::push_local_line(out, pelvis_mat, sk_bot_rf, sk_bot_rb, 0.0045 * s, 0.0045 * s, ink_black);
+                let sk_bot_lf = Vec3::new(0.135, -0.12, 0.050);
+                let sk_bot_rf = Vec3::new(-0.135, -0.12, 0.050);
+                let sk_bot_lb = Vec3::new(0.135, -0.12, -0.050);
+                let sk_bot_rb = Vec3::new(-0.135, -0.12, -0.050);
+
+                // 4 facce trapezoidali piene della gonna (fronte, retro, fianco sinistro, fianco destro) + chiusura superiore
+                Self::push_solid_quad_two_sided(
+                    out_solids, pelvis_mat, sk_top_rf, sk_top_lf, sk_bot_lf, sk_bot_rf, prop_fill,
+                );
+                Self::push_solid_quad_two_sided(
+                    out_solids, pelvis_mat, sk_top_lb, sk_top_rb, sk_bot_rb, sk_bot_lb, prop_fill,
+                );
+                Self::push_solid_quad_two_sided(
+                    out_solids, pelvis_mat, sk_top_lf, sk_top_lb, sk_bot_lb, sk_bot_lf, prop_dark_fill,
+                );
+                Self::push_solid_quad_two_sided(
+                    out_solids, pelvis_mat, sk_top_rb, sk_top_rf, sk_bot_rf, sk_bot_rb, prop_dark_fill,
+                );
+                Self::push_solid_quad_two_sided(
+                    out_solids, pelvis_mat, sk_top_rf, sk_top_lf, sk_top_lb, sk_top_rb, prop_dark_fill,
+                );
+
+                // Spigoli chiari della gonna
+                for (a, b) in [
+                    (sk_top_lf, sk_bot_lf),
+                    (sk_top_rf, sk_bot_rf),
+                    (sk_top_lb, sk_bot_lb),
+                    (sk_top_rb, sk_bot_rb),
+                    (sk_bot_lf, sk_bot_rf),
+                    (sk_bot_lb, sk_bot_rb),
+                    (sk_bot_lf, sk_bot_lb),
+                    (sk_bot_rf, sk_bot_rb),
+                ] {
+                    Self::push_local_line(out_segments, pelvis_mat, a, b, 0.0048 * s, 0.0048 * s, line_light);
+                }
             }
         }
+    }
+
+    /// Costruisce una sfera 3D con mesh di triangoli pieni nello spazio del nodo `mat`
+    fn push_solid_sphere_mesh(
+        out: &mut Vec<SolidVertex>,
+        mat: Mat4,
+        radius: f32,
+        stacks: u32,
+        slices: u32,
+        color: [f32; 4],
+    ) {
+        let sph_point = |st: u32, sl: u32| -> (Vec3, Vec3) {
+            let phi = (st as f32 / stacks as f32) * std::f32::consts::PI;
+            let theta = (sl as f32 / slices as f32) * std::f32::consts::TAU;
+            let (sin_p, cos_p) = phi.sin_cos();
+            let (sin_t, cos_t) = theta.sin_cos();
+            let dir = Vec3::new(sin_p * cos_t, cos_p, sin_p * sin_t);
+            let world_p = mat.transform_point3(dir * radius);
+            let world_n = mat.transform_vector3(dir).normalize_or_zero();
+            (world_p, world_n)
+        };
+
+        for st in 0..stacks {
+            for sl in 0..slices {
+                let (p00, n00) = sph_point(st, sl);
+                let (p10, n10) = sph_point(st, sl + 1);
+                let (p01, n01) = sph_point(st + 1, sl);
+                let (p11, n11) = sph_point(st + 1, sl + 1);
+
+                out.extend_from_slice(&[
+                    SolidVertex {
+                        world_pos: p00.to_array(),
+                        world_normal: n00.to_array(),
+                        color,
+                    },
+                    SolidVertex {
+                        world_pos: p01.to_array(),
+                        world_normal: n01.to_array(),
+                        color,
+                    },
+                    SolidVertex {
+                        world_pos: p10.to_array(),
+                        world_normal: n10.to_array(),
+                        color,
+                    },
+                    SolidVertex {
+                        world_pos: p10.to_array(),
+                        world_normal: n10.to_array(),
+                        color,
+                    },
+                    SolidVertex {
+                        world_pos: p01.to_array(),
+                        world_normal: n01.to_array(),
+                        color,
+                    },
+                    SolidVertex {
+                        world_pos: p11.to_array(),
+                        world_normal: n11.to_array(),
+                        color,
+                    },
+                ]);
+            }
+        }
+    }
+
+    /// Aggiunge un triangolo pieno (visibile da entrambi i lati con normale corretta)
+    fn push_solid_triangle_two_sided(
+        out: &mut Vec<SolidVertex>,
+        mat: Mat4,
+        a_local: Vec3,
+        b_local: Vec3,
+        c_local: Vec3,
+        color: [f32; 4],
+    ) {
+        let a = mat.transform_point3(a_local);
+        let b = mat.transform_point3(b_local);
+        let c = mat.transform_point3(c_local);
+        let n = (b - a).cross(c - a).normalize_or_zero();
+        let n_arr = n.to_array();
+        let neg_n_arr = (-n).to_array();
+
+        // Faccia frontale
+        out.extend_from_slice(&[
+            SolidVertex {
+                world_pos: a.to_array(),
+                world_normal: n_arr,
+                color,
+            },
+            SolidVertex {
+                world_pos: b.to_array(),
+                world_normal: n_arr,
+                color,
+            },
+            SolidVertex {
+                world_pos: c.to_array(),
+                world_normal: n_arr,
+                color,
+            },
+            // Faccia posteriore
+            SolidVertex {
+                world_pos: a.to_array(),
+                world_normal: neg_n_arr,
+                color,
+            },
+            SolidVertex {
+                world_pos: c.to_array(),
+                world_normal: neg_n_arr,
+                color,
+            },
+            SolidVertex {
+                world_pos: b.to_array(),
+                world_normal: neg_n_arr,
+                color,
+            },
+        ]);
+    }
+
+    /// Aggiunge un quadrilatero pieno (diviso in 2 triangoli, visibile da entrambi i lati)
+    fn push_solid_quad_two_sided(
+        out: &mut Vec<SolidVertex>,
+        mat: Mat4,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+        d: Vec3,
+        color: [f32; 4],
+    ) {
+        Self::push_solid_triangle_two_sided(out, mat, a, b, c, color);
+        Self::push_solid_triangle_two_sided(out, mat, a, c, d, color);
     }
 
     fn push_local_line(

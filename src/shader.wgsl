@@ -9,7 +9,7 @@ var<uniform> camera: CameraUniform;
 struct VertexInput {
     @location(0) local_pos: vec3<f32>,
     @location(1) local_normal: vec3<f32>,
-    // 0.0 = parte della mesh cilindro (osso), 1.0 = parte della mesh sfera (snodo sul punto start)
+    // 0.0 = parte della mesh cilindro (osso), 1.0 = parte della mesh sfera (snodo o sfera piena)
     @location(2) part_kind: f32,
 };
 
@@ -36,7 +36,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
     var world_normal = vec3<f32>(0.0, 1.0, 0.0);
 
     if (vertex.part_kind > 0.5) {
-        // SFERA SNODO (puntino nero sul giunto start_pos)
+        // SFERA PIENA (snodo o sfera mesh della testa sul punto start_pos)
         if (joint_radius <= 0.00001) {
             var hidden: VertexOutput;
             hidden.clip_position = vec4<f32>(0.0, 0.0, -2.0, 1.0);
@@ -67,7 +67,6 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
         let tangent = normalize(cross(up_ref, dir));
         let bitangent = cross(dir, tangent);
 
-        // vertex.local_pos.y va da 0.0 (start) a 1.0 (end), x e z sono sul cerchio unitario
         let radial = (tangent * vertex.local_pos.x + bitangent * vertex.local_pos.z) * bone_thickness;
         world_pos = start_pos + dir * (vertex.local_pos.y * len) + radial;
         world_normal = normalize(tangent * vertex.local_normal.x + dir * vertex.local_normal.y + bitangent * vertex.local_normal.z);
@@ -82,9 +81,64 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
 
 @fragment
 fn fs_main(in: VertexOutput) -> @location(0) vec4<f32> {
-    // Illuminazione morbida stile inchiostro / china su carta chiara
+    // Illuminazione 3D direzionale morbida per dare volume alla sfera della testa e alle superfici piene
     let light_dir = normalize(vec3<f32>(0.45, 0.85, 0.65));
-    let ndotl = max(dot(normalize(in.world_normal), light_dir), 0.0);
-    let shade = 0.78 + 0.22 * ndotl;
+    let n = normalize(in.world_normal);
+    let ndotl = abs(dot(n, light_dir));
+    let shade = 0.72 + 0.28 * ndotl;
     return vec4<f32>(in.color.rgb * shade, in.color.a);
+}
+
+// ============================================================================
+// SUPERFICI PIENE 3D (Sfera testa, cappello, fiocco, sciarpa, colletto, gonna)
+// Con Z-buffer attivo per nascondere automaticamente qualsiasi elemento sul retro
+// ============================================================================
+struct SolidVertexInput {
+    @location(0) world_pos: vec3<f32>,
+    @location(1) world_normal: vec3<f32>,
+    @location(2) color: vec4<f32>,
+};
+
+@vertex
+fn vs_solid(in: SolidVertexInput) -> VertexOutput {
+    var out: VertexOutput;
+    out.clip_position = camera.view_proj * vec4<f32>(in.world_pos, 1.0);
+    out.world_normal = in.world_normal;
+    out.color = in.color;
+    return out;
+}
+
+@fragment
+fn fs_solid(in: VertexOutput) -> @location(0) vec4<f32> {
+    let light_dir = normalize(vec3<f32>(0.40, 0.80, 0.70));
+    let n = normalize(in.world_normal);
+    let ndotl = max(dot(n, light_dir), 0.0);
+    let shade = 0.62 + 0.38 * ndotl;
+    return vec4<f32>(in.color.rgb * shade, in.color.a);
+}
+
+// ============================================================================
+// OVERLAY 2D HUD (Font Monospace 8x8 Bitmap in basso a sinistra)
+// ============================================================================
+struct HudVertexInput {
+    @location(0) pos_ndc: vec2<f32>,
+    @location(1) color: vec4<f32>,
+};
+
+struct HudVertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) color: vec4<f32>,
+};
+
+@vertex
+fn vs_hud(in: HudVertexInput) -> HudVertexOutput {
+    var out: HudVertexOutput;
+    out.clip_position = vec4<f32>(in.pos_ndc, 0.0, 1.0);
+    out.color = in.color;
+    return out;
+}
+
+@fragment
+fn fs_hud(in: HudVertexOutput) -> @location(0) vec4<f32> {
+    return in.color;
 }
