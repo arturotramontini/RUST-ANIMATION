@@ -29,12 +29,14 @@ pub mod joint_idx {
     pub const FOOT_R: usize = 19;
 
     pub const PONYTAIL: usize = 20;
+    pub const DOG_TAIL: usize = 20;
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CharacterKind {
     Male,
     Female,
+    Dog,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -157,10 +159,12 @@ pub struct SolidVertex {
 pub struct Skeleton {
     pub kind: CharacterKind,
     pub joints: Vec<Joint>,
-    /// Offset di posizione nel mondo (per affiancare più personaggi nella scena)
+    /// Posizione locale nella formazione del gruppo (es. sinistra, destra, centro-avanti)
     pub root_translation: Vec3,
     /// Fattore di scala del personaggio rispetto all'ambiente (1.0 = dimensione standard)
     pub scale: f32,
+    /// Angolo di direzione di marcia del gruppo attorno all'asse Y (in radianti, 0.0 = verso +Z)
+    pub heading_yaw: f32,
 }
 
 impl Skeleton {
@@ -170,6 +174,250 @@ impl Skeleton {
 
     pub fn new_female(root_translation: Vec3) -> Self {
         Self::build(CharacterKind::Female, root_translation)
+    }
+
+    pub fn new_dog(root_translation: Vec3) -> Self {
+        Self::build_dog(root_translation)
+    }
+
+    /// Costruisce lo scheletro quadrupede del cagnolino stilizzato (21 nodi: 20 arti/corpo + 1 coda mobile)
+    fn build_dog(root_translation: Vec3) -> Self {
+        let bone_t = 0.0055;
+        let joint_r = 0.0115;
+
+        // Il cagnolino è orientato lungo +Z (verso la telecamera, leggermente di tre-quarti):
+        // Pelvis (bacino posteriore) a (0.0, 0.20, -0.10), ShoulderCenter (petto anteriore) a +0.20 lungo Z
+        let joints = vec![
+            // 0: Pelvis (Bacino posteriore - Root)
+            Joint {
+                name: "Dog_Pelvis",
+                parent: None,
+                rest_offset: Vec3::new(0.0, 0.20, -0.10),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FREE,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 1.1,
+                bone_thickness: 0.0,
+            },
+            // 1: ShoulderCenter (Petto anteriore: spina dorsale orizzontale lunga 0.21 lungo +Z)
+            Joint {
+                name: "Dog_Chest",
+                parent: Some(joint_idx::PELVIS),
+                rest_offset: Vec3::new(0.0, 0.01, 0.21),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-35.0, -35.0, -25.0), (35.0, 35.0, 25.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 1.1,
+                bone_thickness: bone_t * 1.15,
+            },
+            // 2: Neck (Collo obliquo verso l'alto e in avanti)
+            Joint {
+                name: "Dog_Neck",
+                parent: Some(joint_idx::SHOULDER_CENTER),
+                rest_offset: Vec3::new(0.0, 0.065, 0.045),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-45.0, -55.0, -35.0), (45.0, 55.0, 35.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.85,
+                bone_thickness: bone_t,
+            },
+            // 3: HeadCenter (Centro della sfera testa del cagnolino, raggio 0.062)
+            Joint {
+                name: "Dog_Head",
+                parent: Some(joint_idx::NECK),
+                rest_offset: Vec3::new(0.0, 0.048, 0.032),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FIXED,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: 0.0,
+                bone_thickness: 0.0,
+            },
+            // 4..7: Zampa Anteriore Sinistra (Shoulder_L -> Elbow_L -> Wrist_L -> FrontPaw_L)
+            Joint {
+                name: "Dog_Shoulder_L",
+                parent: Some(joint_idx::SHOULDER_CENTER),
+                rest_offset: Vec3::new(0.048, 0.0, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-110.0, -35.0, -35.0), (110.0, 35.0, 35.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Elbow_L",
+                parent: Some(joint_idx::SHOULDER_L),
+                rest_offset: Vec3::new(0.0, -0.095, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-120.0, 0.0, 0.0), (120.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.9,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Wrist_L",
+                parent: Some(joint_idx::ELBOW_L),
+                rest_offset: Vec3::new(0.0, -0.095, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.8,
+                bone_thickness: bone_t * 0.9,
+            },
+            Joint {
+                name: "Dog_FrontPaw_L",
+                parent: Some(joint_idx::WRIST_L),
+                rest_offset: Vec3::new(0.0, -0.02, 0.038),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FIXED,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.65,
+                bone_thickness: bone_t * 0.85,
+            },
+            // 8..11: Zampa Anteriore Destra (Shoulder_R -> Elbow_R -> Wrist_R -> FrontPaw_R)
+            Joint {
+                name: "Dog_Shoulder_R",
+                parent: Some(joint_idx::SHOULDER_CENTER),
+                rest_offset: Vec3::new(-0.048, 0.0, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-110.0, -35.0, -35.0), (110.0, 35.0, 35.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Elbow_R",
+                parent: Some(joint_idx::SHOULDER_R),
+                rest_offset: Vec3::new(0.0, -0.095, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-120.0, 0.0, 0.0), (120.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.9,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Wrist_R",
+                parent: Some(joint_idx::ELBOW_R),
+                rest_offset: Vec3::new(0.0, -0.095, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.8,
+                bone_thickness: bone_t * 0.9,
+            },
+            Joint {
+                name: "Dog_FrontPaw_R",
+                parent: Some(joint_idx::WRIST_R),
+                rest_offset: Vec3::new(0.0, -0.02, 0.038),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FIXED,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.65,
+                bone_thickness: bone_t * 0.85,
+            },
+            // 12..15: Zampa Posteriore Sinistra (Hip_L -> Knee_L -> Ankle_L -> HindPaw_L)
+            Joint {
+                name: "Dog_Hip_L",
+                parent: Some(joint_idx::PELVIS),
+                rest_offset: Vec3::new(0.045, 0.0, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-110.0, -35.0, -35.0), (110.0, 35.0, 35.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Knee_L",
+                parent: Some(joint_idx::HIP_L),
+                rest_offset: Vec3::new(0.0, -0.095, -0.015),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-120.0, 0.0, 0.0), (120.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.9,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Ankle_L",
+                parent: Some(joint_idx::KNEE_L),
+                rest_offset: Vec3::new(0.0, -0.085, 0.015),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.8,
+                bone_thickness: bone_t * 0.9,
+            },
+            Joint {
+                name: "Dog_HindPaw_L",
+                parent: Some(joint_idx::ANKLE_L),
+                rest_offset: Vec3::new(0.0, -0.02, 0.038),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FIXED,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.65,
+                bone_thickness: bone_t * 0.85,
+            },
+            // 16..19: Zampa Posteriore Destra (Hip_R -> Knee_R -> Ankle_R -> HindPaw_R)
+            Joint {
+                name: "Dog_Hip_R",
+                parent: Some(joint_idx::PELVIS),
+                rest_offset: Vec3::new(-0.045, 0.0, 0.0),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-110.0, -35.0, -35.0), (110.0, 35.0, 35.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Knee_R",
+                parent: Some(joint_idx::HIP_R),
+                rest_offset: Vec3::new(0.0, -0.095, -0.015),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-120.0, 0.0, 0.0), (120.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.9,
+                bone_thickness: bone_t,
+            },
+            Joint {
+                name: "Dog_Ankle_R",
+                parent: Some(joint_idx::KNEE_R),
+                rest_offset: Vec3::new(0.0, -0.085, 0.015),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-60.0, 0.0, 0.0), (60.0, 0.0, 0.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.8,
+                bone_thickness: bone_t * 0.9,
+            },
+            Joint {
+                name: "Dog_HindPaw_R",
+                parent: Some(joint_idx::ANKLE_R),
+                rest_offset: Vec3::new(0.0, -0.02, 0.038),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::FIXED,
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.65,
+                bone_thickness: bone_t * 0.85,
+            },
+            // 20: Dog_Tail (Coda mobile ancorata a Pelvis)
+            Joint {
+                name: "Dog_Tail",
+                parent: Some(joint_idx::PELVIS),
+                rest_offset: Vec3::new(0.0, 0.015, -0.02),
+                local_rotation: Quat::IDENTITY,
+                limits: AngleLimits::new_deg((-75.0, -75.0, -75.0), (75.0, 75.0, 75.0)),
+                world_matrix: Mat4::IDENTITY,
+                joint_radius: joint_r * 0.8,
+                bone_thickness: bone_t * 0.9,
+            },
+        ];
+
+        let mut skel = Self {
+            kind: CharacterKind::Dog,
+            joints,
+            root_translation,
+            scale: 1.0,
+            heading_yaw: 0.0,
+        };
+        skel.update_kinematics(Vec3::ZERO);
+        skel
     }
 
     fn build(kind: CharacterKind, root_translation: Vec3) -> Self {
@@ -436,6 +684,7 @@ impl Skeleton {
             joints,
             root_translation,
             scale: 1.0,
+            heading_yaw: 0.0,
         };
         skel.update_kinematics(Vec3::ZERO);
         skel
@@ -460,13 +709,18 @@ impl Skeleton {
 
     pub fn update_kinematics(&mut self, pelvis_offset: Vec3) {
         let s = self.scale;
+        let heading_rot = Quat::from_rotation_y(self.heading_yaw);
+
         for i in 0..self.joints.len() {
             let local_mat = if i == joint_idx::PELVIS {
-                let world_pos =
+                // Ruotiamo l'intera formazione (root_translation) e l'oscillazione del bacino
+                // secondo la direzione di marcia `heading_yaw`, mantenendo il gruppo centrato su (0,0,0)
+                let local_pos =
                     self.root_translation + (self.joints[i].rest_offset + pelvis_offset) * s;
+                let world_pos = heading_rot * local_pos;
                 Mat4::from_scale_rotation_translation(
                     Vec3::splat(s),
-                    self.joints[i].local_rotation,
+                    heading_rot * self.joints[i].local_rotation,
                     world_pos,
                 )
             } else {
@@ -549,28 +803,71 @@ impl Skeleton {
                 });
             }
 
-            // Mani: triangolo palmo pieno + dita sottili
+            // Mani: triangolo palmo pieno + dita sottili (per Uomo/Donna) oppure Zampette anteriori (per il Cane)
             if i == joint_idx::HAND_L || i == joint_idx::HAND_R {
-                let sign = if i == joint_idx::HAND_L { 1.0 } else { -1.0 };
-                let m = joint.world_matrix;
-                let h0 = Vec3::ZERO;
-                let h1 = Vec3::new(0.015 * sign, -0.025, 0.015);
-                let h2 = Vec3::new(0.0, -0.03, 0.0);
-                let h3 = Vec3::new(-0.012 * sign, -0.022, -0.012);
+                if self.kind == CharacterKind::Dog {
+                    let wrist_mat = self.joints[joint.parent.unwrap()].world_matrix;
+                    let wrist_local = Vec3::ZERO;
+                    let heel_local = Vec3::new(0.0, -0.02, -0.01);
+                    let toe_local = joint.rest_offset;
+                    Self::push_solid_triangle_two_sided(
+                        out_solids,
+                        wrist_mat,
+                        wrist_local,
+                        heel_local,
+                        toe_local,
+                        prop_fill,
+                    );
+                    Self::push_local_line(
+                        out_segments,
+                        wrist_mat,
+                        wrist_local,
+                        heel_local,
+                        0.0045 * s,
+                        0.0,
+                        line_light,
+                    );
+                    Self::push_local_line(
+                        out_segments,
+                        wrist_mat,
+                        heel_local,
+                        toe_local,
+                        0.005 * s,
+                        0.005 * s_dot,
+                        line_light,
+                    );
+                } else {
+                    let sign = if i == joint_idx::HAND_L { 1.0 } else { -1.0 };
+                    let m = joint.world_matrix;
+                    let h0 = Vec3::ZERO;
+                    let h1 = Vec3::new(0.015 * sign, -0.025, 0.015);
+                    let h2 = Vec3::new(0.0, -0.03, 0.0);
+                    let h3 = Vec3::new(-0.012 * sign, -0.022, -0.012);
 
-                Self::push_solid_triangle_two_sided(out_solids, m, h0, h1, h2, prop_fill);
-                Self::push_solid_triangle_two_sided(out_solids, m, h0, h2, h3, prop_fill);
+                    Self::push_solid_triangle_two_sided(out_solids, m, h0, h1, h2, prop_fill);
+                    Self::push_solid_triangle_two_sided(out_solids, m, h0, h2, h3, prop_fill);
 
-                Self::push_local_line(out_segments, m, h0, h1, 0.004 * s, 0.0, line_light);
-                Self::push_local_line(out_segments, m, h0, h2, 0.004 * s, 0.0, line_light);
-                Self::push_local_line(out_segments, m, h0, h3, 0.004 * s, 0.0, line_light);
+                    Self::push_local_line(out_segments, m, h0, h1, 0.004 * s, 0.0, line_light);
+                    Self::push_local_line(out_segments, m, h0, h2, 0.004 * s, 0.0, line_light);
+                    Self::push_local_line(out_segments, m, h0, h3, 0.004 * s, 0.0, line_light);
+                }
             }
 
-            // Piedi: prisma/triangolo a superficie piena + bordo chiaro
+            // Piedi / Zampe posteriori: prisma/triangolo a superficie piena + bordo chiaro
             if i == joint_idx::FOOT_L || i == joint_idx::FOOT_R {
                 let ankle_mat = self.joints[joint.parent.unwrap()].world_matrix;
                 let ankle_local = Vec3::ZERO;
-                let heel_local = Vec3::new(0.0, -0.04, -0.02);
+                let heel_y = if self.kind == CharacterKind::Dog {
+                    -0.02
+                } else {
+                    -0.04
+                };
+                let heel_z = if self.kind == CharacterKind::Dog {
+                    -0.01
+                } else {
+                    -0.02
+                };
+                let heel_local = Vec3::new(0.0, heel_y, heel_z);
                 let toe_local = joint.rest_offset;
 
                 // Superficie piena del piede
@@ -605,6 +902,24 @@ impl Skeleton {
             }
         }
 
+        // Se è il Cagnolino, disegniamo la sua testa sferica + musetto a piramide + orecchie + collare + codina
+        if self.kind == CharacterKind::Dog {
+            self.append_dog_head_and_anchors(
+                expression,
+                opts,
+                s,
+                s_dot,
+                line_light,
+                accent_line,
+                head_surface,
+                prop_fill,
+                prop_dark_fill,
+                out_segments,
+                out_solids,
+            );
+            return;
+        }
+
         // 2. TESTA: Sfera 3D con mesh a superficie piena (raggio 0.11)
         // Scrive nello Z-buffer così qualunque cosa dietro la testa (o gli occhi quando vista da dietro!)
         // viene automaticamente nascosta!
@@ -612,25 +927,28 @@ impl Skeleton {
         let head_r = 0.11;
         Self::push_solid_sphere_mesh(out_solids, head_mat, head_r * 0.985, 16, 24, head_surface);
 
-        // Cerchio di contorno XY (ed eventuale opzione H per i meridiani)
-        let ring_steps = 24;
-        for step_idx in 0..ring_steps {
-            let a0 = (step_idx as f32 / ring_steps as f32) * std::f32::consts::TAU;
-            let a1 = ((step_idx + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
+        // I 3 cerchi meridiani/equatore (XY verticale laterale, YZ verticale anteriore, XZ orizzontale)
+        // sono tutti nascosti di default e attivabili solo con l'opzione [H]
+        if opts.show_head_meridians {
+            let ring_steps = 24;
+            for step_idx in 0..ring_steps {
+                let a0 = (step_idx as f32 / ring_steps as f32) * std::f32::consts::TAU;
+                let a1 = ((step_idx + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
 
-            let p0_xy = Vec3::new(a0.cos() * head_r, a0.sin() * head_r, 0.0);
-            let p1_xy = Vec3::new(a1.cos() * head_r, a1.sin() * head_r, 0.0);
-            Self::push_local_line(
-                out_segments,
-                head_mat,
-                p0_xy,
-                p1_xy,
-                0.0055 * s,
-                0.0055 * s,
-                line_light,
-            );
+                // Cerchio verticale laterale (piano XY)
+                let p0_xy = Vec3::new(a0.cos() * head_r, a0.sin() * head_r, 0.0);
+                let p1_xy = Vec3::new(a1.cos() * head_r, a1.sin() * head_r, 0.0);
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    p0_xy,
+                    p1_xy,
+                    0.0055 * s,
+                    0.0055 * s,
+                    line_light,
+                );
 
-            if opts.show_head_meridians {
+                // Cerchio verticale anteriore/sagittale (piano YZ)
                 let p0_yz = Vec3::new(0.0, a0.sin() * head_r, a0.cos() * head_r);
                 let p1_yz = Vec3::new(0.0, a1.sin() * head_r, a1.cos() * head_r);
                 Self::push_local_line(
@@ -643,6 +961,7 @@ impl Skeleton {
                     accent_line,
                 );
 
+                // Cerchio orizzontale/equatoriale (piano XZ)
                 let p0_xz = Vec3::new(a0.cos() * head_r, 0.0, a0.sin() * head_r);
                 let p1_xz = Vec3::new(a1.cos() * head_r, 0.0, a1.sin() * head_r);
                 Self::push_local_line(
@@ -1110,6 +1429,232 @@ impl Skeleton {
                 ] {
                     Self::push_local_line(out_segments, pelvis_mat, a, b, 0.0048 * s, 0.0048 * s, line_light);
                 }
+            }
+            CharacterKind::Dog => {}
+        }
+    }
+
+    /// Disegna la testa sferica 3D del cagnolino e le sue ancore visive:
+    /// - Musetto piramidale sporgente a superficie piena + tartufo in punta
+    /// - Orecchie triangolari geometriche a superficie piena
+    /// - Occhi ed espressioni (inclusa linguetta quando è calmo/felice!)
+    /// - Collare geometrico intorno al collo
+    /// - Codina a lama/zig-zag che scodinzola sul nodo DOG_TAIL
+    #[allow(clippy::too_many_arguments)]
+    fn append_dog_head_and_anchors(
+        &self,
+        expression: Expression,
+        opts: RenderOptions,
+        s: f32,
+        s_dot: f32,
+        line_light: [f32; 4],
+        accent_line: [f32; 4],
+        head_surface: [f32; 4],
+        prop_fill: [f32; 4],
+        prop_dark_fill: [f32; 4],
+        out_segments: &mut Vec<GpuSegmentInstance>,
+        out_solids: &mut Vec<SolidVertex>,
+    ) {
+        let head_mat = self.joints[joint_idx::HEAD_CENTER].world_matrix;
+        let neck_mat = self.joints[joint_idx::NECK].world_matrix;
+        let head_r = 0.062;
+
+        // 1. Sfera 3D piena per il cranio del cagnolino (con Z-buffer occlusion)
+        Self::push_solid_sphere_mesh(out_solids, head_mat, head_r * 0.985, 14, 20, head_surface);
+
+        if opts.show_head_meridians {
+            let ring_steps = 20;
+            for step_idx in 0..ring_steps {
+                let a0 = (step_idx as f32 / ring_steps as f32) * std::f32::consts::TAU;
+                let a1 = ((step_idx + 1) as f32 / ring_steps as f32) * std::f32::consts::TAU;
+                let p0_xy = Vec3::new(a0.cos() * head_r, a0.sin() * head_r, 0.0);
+                let p1_xy = Vec3::new(a1.cos() * head_r, a1.sin() * head_r, 0.0);
+                Self::push_local_line(out_segments, head_mat, p0_xy, p1_xy, 0.0045 * s, 0.0045 * s, line_light);
+
+                let p0_yz = Vec3::new(0.0, a0.sin() * head_r, a0.cos() * head_r);
+                let p1_yz = Vec3::new(0.0, a1.sin() * head_r, a1.cos() * head_r);
+                Self::push_local_line(out_segments, head_mat, p0_yz, p1_yz, 0.0032 * s, 0.0032 * s, accent_line);
+
+                let p0_xz = Vec3::new(a0.cos() * head_r, 0.0, a0.sin() * head_r);
+                let p1_xz = Vec3::new(a1.cos() * head_r, 0.0, a1.sin() * head_r);
+                Self::push_local_line(out_segments, head_mat, p0_xz, p1_xz, 0.0032 * s, 0.0032 * s, accent_line);
+            }
+        }
+
+        // 2. ANCORA 1: Musetto geometrico a piramide quadrangolare sporgente in avanti (+Z)
+        let mz_top = Vec3::new(0.0, 0.008, head_r * 0.85);
+        let mz_bot = Vec3::new(0.0, -0.028, head_r * 0.82);
+        let mz_l = Vec3::new(0.026, -0.010, head_r * 0.82);
+        let mz_r = Vec3::new(-0.026, -0.010, head_r * 0.82);
+        let mz_tip = Vec3::new(0.0, -0.006, head_r + 0.062);
+
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_top, mz_l, mz_tip, prop_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_top, mz_tip, mz_r, prop_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_l, mz_bot, mz_tip, prop_dark_fill);
+        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_r, mz_tip, mz_bot, prop_dark_fill);
+
+        for (a, b) in [
+            (mz_top, mz_tip),
+            (mz_l, mz_tip),
+            (mz_r, mz_tip),
+            (mz_bot, mz_tip),
+            (mz_top, mz_l),
+            (mz_top, mz_r),
+        ] {
+            Self::push_local_line(out_segments, head_mat, a, b, 0.0042 * s, 0.0042 * s, line_light);
+        }
+        // Tartufo (pallino sulla punta del muso)
+        Self::push_local_dot(out_segments, head_mat, mz_tip, 0.011 * s_dot, line_light);
+
+        // 3. ANCORA 2: Orecchie triangolari a punta / piegate ai lati della testa
+        let ear_l_base1 = Vec3::new(0.032, 0.050, 0.005);
+        let ear_l_base2 = Vec3::new(0.054, 0.026, -0.010);
+        let ear_l_tip = Vec3::new(0.072, 0.095, 0.018);
+
+        let ear_r_base1 = Vec3::new(-0.032, 0.050, 0.005);
+        let ear_r_base2 = Vec3::new(-0.054, 0.026, -0.010);
+        let ear_r_tip = Vec3::new(-0.072, 0.095, 0.018);
+
+        Self::push_solid_triangle_two_sided(
+            out_solids,
+            head_mat,
+            ear_l_base1,
+            ear_l_base2,
+            ear_l_tip,
+            prop_fill,
+        );
+        Self::push_solid_triangle_two_sided(
+            out_solids,
+            head_mat,
+            ear_r_base2,
+            ear_r_base1,
+            ear_r_tip,
+            prop_fill,
+        );
+
+        for (a, b) in [
+            (ear_l_base1, ear_l_tip),
+            (ear_l_base2, ear_l_tip),
+            (ear_l_base1, ear_l_base2),
+            (ear_r_base1, ear_r_tip),
+            (ear_r_base2, ear_r_tip),
+            (ear_r_base1, ear_r_base2),
+        ] {
+            Self::push_local_line(out_segments, head_mat, a, b, 0.0045 * s, 0.0045 * s, line_light);
+        }
+
+        // 4. Occhi ed espressioni del cagnolino
+        let project_dog = |x: f32, y: f32, extra_z: f32| -> Vec3 {
+            let r_sq = (head_r * head_r - x * x - y * y).max(0.0001);
+            Vec3::new(x, y, r_sq.sqrt() + extra_z)
+        };
+        let eps = 0.003;
+
+        match expression {
+            Expression::Calm | Expression::Smirk => {
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_dog(0.024, 0.022, eps),
+                    0.0085 * s_dot,
+                    line_light,
+                );
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_dog(-0.024, 0.022, eps),
+                    0.0085 * s_dot,
+                    line_light,
+                );
+                // Piccola linguetta geometrica che spunta sotto il musetto
+                let t0 = Vec3::new(-0.008, -0.022, head_r + 0.025);
+                let t1 = Vec3::new(0.008, -0.022, head_r + 0.025);
+                let t2 = Vec3::new(0.004, -0.045, head_r + 0.032);
+                Self::push_solid_triangle_two_sided(out_solids, head_mat, t0, t1, t2, prop_fill);
+                Self::push_local_line(out_segments, head_mat, t0, t2, 0.0035 * s, 0.0, line_light);
+                Self::push_local_line(out_segments, head_mat, t1, t2, 0.0035 * s, 0.0, line_light);
+            }
+            Expression::Angry => {
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_dog(0.012, 0.024, eps),
+                    project_dog(0.036, 0.036, eps),
+                    0.0048 * s,
+                    0.0,
+                    line_light,
+                );
+                Self::push_local_line(
+                    out_segments,
+                    head_mat,
+                    project_dog(-0.012, 0.024, eps),
+                    project_dog(-0.036, 0.036, eps),
+                    0.0048 * s,
+                    0.0,
+                    line_light,
+                );
+            }
+            Expression::Surprised => {
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_dog(0.024, 0.024, eps),
+                    0.0125 * s_dot,
+                    line_light,
+                );
+                Self::push_local_dot(
+                    out_segments,
+                    head_mat,
+                    project_dog(-0.024, 0.024, eps),
+                    0.0125 * s_dot,
+                    line_light,
+                );
+            }
+        }
+
+        // 5. ANCORA 3: Collare geometrico + medaglietta triangolare al collo
+        let col_l = Vec3::new(0.035, 0.01, 0.01);
+        let col_r = Vec3::new(-0.035, 0.01, 0.01);
+        let col_f = Vec3::new(0.0, -0.005, 0.042);
+        let col_b = Vec3::new(0.0, 0.022, -0.025);
+        let tag_tip = Vec3::new(0.0, -0.038, 0.052);
+
+        Self::push_solid_triangle_two_sided(
+            out_solids,
+            neck_mat,
+            Vec3::new(-0.015, -0.002, 0.035),
+            Vec3::new(0.015, -0.002, 0.035),
+            tag_tip,
+            prop_fill,
+        );
+        for (a, b) in [
+            (col_l, col_f),
+            (col_f, col_r),
+            (col_r, col_b),
+            (col_b, col_l),
+            (col_f, tag_tip),
+        ] {
+            Self::push_local_line(out_segments, neck_mat, a, b, 0.005 * s, 0.005 * s, line_light);
+        }
+
+        // 6. ANCORA 4: Codina spigolosa a triangolo sul nodo DOG_TAIL (che scodinzola!)
+        if let Some(tail_joint) = self.joints.get(joint_idx::DOG_TAIL) {
+            let tm = tail_joint.world_matrix;
+            let t_base = Vec3::ZERO;
+            let t_mid = Vec3::new(0.0, 0.055, -0.045);
+            let t_tip = Vec3::new(0.0, 0.115, -0.075);
+            let t_back = Vec3::new(0.0, 0.045, -0.068);
+
+            Self::push_solid_triangle_two_sided(out_solids, tm, t_base, t_mid, t_back, prop_fill);
+            Self::push_solid_triangle_two_sided(out_solids, tm, t_mid, t_tip, t_back, prop_dark_fill);
+
+            for (a, b) in [
+                (t_base, t_mid),
+                (t_mid, t_tip),
+                (t_tip, t_back),
+                (t_back, t_base),
+            ] {
+                Self::push_local_line(out_segments, tm, a, b, 0.0048 * s, 0.0048 * s, line_light);
             }
         }
     }
