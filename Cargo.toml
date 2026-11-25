@@ -9,3 +9,5 @@ winit = "0.29"
 glam = "0.29"
 bytemuck = { version = "1.21", features = ["derive"] }
 pollster = "0.4"
+fontdue = "0.9"
+

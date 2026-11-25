@@ -34,6 +34,7 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
 
     var world_pos = vec3<f32>(0.0, 0.0, 0.0);
     var world_normal = vec3<f32>(0.0, 1.0, 0.0);
+    var out_color = instance.color;
 
     if (vertex.part_kind > 0.5) {
         // SFERA PIENA (snodo o sfera mesh della testa sul punto start_pos)
@@ -44,10 +45,13 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
             hidden.color = instance.color;
             return hidden;
         }
-        world_pos = start_pos + vertex.local_pos * joint_radius;
+        let cam_dist = distance(camera.camera_pos.xyz, start_pos);
+        let min_r = cam_dist * 0.00095;
+        let eff_r = max(joint_radius, min_r);
+        world_pos = start_pos + vertex.local_pos * eff_r;
         world_normal = normalize(vertex.local_normal);
     } else {
-        // CILINDRO OSSO (orientato dinamicamente tra start_pos e end_pos)
+        // CILINDRO OSSO / LINEA GRIGLIA (orientato dinamicamente tra start_pos e end_pos)
         let delta = end_pos - start_pos;
         let len = length(delta);
         if (bone_thickness <= 0.00001 || len <= 0.00001) {
@@ -67,15 +71,31 @@ fn vs_main(vertex: VertexInput, instance: InstanceInput) -> VertexOutput {
         let tangent = normalize(cross(up_ref, dir));
         let bitangent = cross(dir, tangent);
 
-        let radial = (tangent * vertex.local_pos.x + bitangent * vertex.local_pos.z) * bone_thickness;
-        world_pos = start_pos + dir * (vertex.local_pos.y * len) + radial;
+        // Posizione lungo l'asse del cilindro per questo vertice (y va da 0.0 a 1.0)
+        let spine_pos = start_pos + dir * (vertex.local_pos.y * len);
+
+        // ANTI-TRATTEGGIO (Screen-Space Minimum Thickness):
+        // Calcoliamo la distanza di questo vertice dalla telecamera e imponiamo uno spessore minimo
+        // pari a ~1.1 pixel sullo schermo, così i cilindri lontani non scendono mai sotto la dimensione
+        // del sub-pixel e la linea rimane perfettamente continua a qualunque distanza/zoom!
+        let cam_dist = distance(camera.camera_pos.xyz, spine_pos);
+        let min_thickness = cam_dist * 0.00085;
+        let effective_thickness = max(bone_thickness, min_thickness);
+
+        // Quando il cilindro viene mantenuto a spessore minimo da lontano, riduciamo proporzionalmente
+        // l'intensità/opacità (energy conservation) così le linee fitte in lontananza appaiono morbide e continue
+        let coverage = clamp(bone_thickness / effective_thickness, 0.28, 1.0);
+        out_color = vec4<f32>(instance.color.rgb * coverage, instance.color.a * coverage);
+
+        let radial = (tangent * vertex.local_pos.x + bitangent * vertex.local_pos.z) * effective_thickness;
+        world_pos = spine_pos + radial;
         world_normal = normalize(tangent * vertex.local_normal.x + dir * vertex.local_normal.y + bitangent * vertex.local_normal.z);
     }
 
     var out: VertexOutput;
     out.clip_position = camera.view_proj * vec4<f32>(world_pos, 1.0);
     out.world_normal = world_normal;
-    out.color = instance.color;
+    out.color = out_color;
     return out;
 }
 
@@ -118,27 +138,41 @@ fn fs_solid(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 // ============================================================================
-// OVERLAY 2D HUD (Font Monospace 8x8 Bitmap in basso a sinistra)
+// OVERLAY 2D HUD + FONT ATLAS "COURIER NEW"
+// uv.x < 0.0 -> geometria solida 2D (rettangoli di sfondo, ghiera bussola, ago)
+// uv.x >= 0.0 -> campionamento texture Alpha dal Font Atlas di Courier New
 // ============================================================================
+@group(0) @binding(0)
+var hud_font_tex: texture_2d<f32>;
+@group(0) @binding(1)
+var hud_font_sampler: sampler;
+
 struct HudVertexInput {
     @location(0) pos_ndc: vec2<f32>,
-    @location(1) color: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) color: vec4<f32>,
 };
 
 struct HudVertexOutput {
     @builtin(position) clip_position: vec4<f32>,
-    @location(0) color: vec4<f32>,
+    @location(0) uv: vec2<f32>,
+    @location(1) color: vec4<f32>,
 };
 
 @vertex
 fn vs_hud(in: HudVertexInput) -> HudVertexOutput {
     var out: HudVertexOutput;
     out.clip_position = vec4<f32>(in.pos_ndc, 0.0, 1.0);
+    out.uv = in.uv;
     out.color = in.color;
     return out;
 }
 
 @fragment
 fn fs_hud(in: HudVertexOutput) -> @location(0) vec4<f32> {
-    return in.color;
+    if (in.uv.x < 0.0) {
+        return in.color;
+    }
+    let coverage = textureSample(hud_font_tex, hud_font_sampler, in.uv).r;
+    return vec4<f32>(in.color.rgb, in.color.a * coverage);
 }
