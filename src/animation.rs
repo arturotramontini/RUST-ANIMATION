@@ -1,7 +1,8 @@
 use crate::skeleton::{joint_idx, CharacterKind, Skeleton};
 use glam::Vec3;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AnimMode {
     Idle,
     Walk,
@@ -10,6 +11,13 @@ pub enum AnimMode {
 }
 
 impl AnimMode {
+    pub const ALL: [AnimMode; 4] = [
+        AnimMode::Idle,
+        AnimMode::Walk,
+        AnimMode::Run,
+        AnimMode::Jump,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             AnimMode::Idle => "1: Posa Riposo / Respiro (I-Pose)",

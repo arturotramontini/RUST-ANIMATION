@@ -1,5 +1,6 @@
 use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Quat, Vec3};
+use serde::{Deserialize, Serialize};
 
 /// Indici fissi dei 21 nodi dello scheletro (20 base + 1 coda di cavallo femminile)
 pub mod joint_idx {
@@ -32,14 +33,14 @@ pub mod joint_idx {
     pub const DOG_TAIL: usize = 20;
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum CharacterKind {
     Male,
     Female,
     Dog,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Expression {
     Calm,
     Angry,
@@ -48,6 +49,13 @@ pub enum Expression {
 }
 
 impl Expression {
+    pub const ALL: [Expression; 4] = [
+        Expression::Calm,
+        Expression::Angry,
+        Expression::Surprised,
+        Expression::Smirk,
+    ];
+
     pub fn name(self) -> &'static str {
         match self {
             Expression::Calm => "Calmo (con Pipa)",
@@ -68,7 +76,7 @@ impl Expression {
 }
 
 /// Opzioni di rendering del personaggio
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct RenderOptions {
     /// Mostra/nascondi i cerchi meridiani extra intorno alla sfera della testa
     pub show_head_meridians: bool,
@@ -690,6 +698,7 @@ impl Skeleton {
         skel
     }
 
+    #[allow(dead_code)]
     pub fn adjust_scale(&mut self, delta: f32) {
         self.scale = (self.scale + delta).clamp(0.25, 3.5);
     }
@@ -713,11 +722,10 @@ impl Skeleton {
 
         for i in 0..self.joints.len() {
             let local_mat = if i == joint_idx::PELVIS {
-                // Ruotiamo l'intera formazione (root_translation) e l'oscillazione del bacino
-                // secondo la direzione di marcia `heading_yaw`, mantenendo il gruppo centrato su (0,0,0)
-                let local_pos =
-                    self.root_translation + (self.joints[i].rest_offset + pelvis_offset) * s;
-                let world_pos = heading_rot * local_pos;
+                // `self.root_translation` è la posizione del personaggio nello spazio camera-relative (sul terreno),
+                // mentre l'offset locale del bacino ruota secondo `self.heading_yaw` del singolo personaggio!
+                let pelvis_local = (self.joints[i].rest_offset + pelvis_offset) * s;
+                let world_pos = self.root_translation + heading_rot * pelvis_local;
                 Mat4::from_scale_rotation_translation(
                     Vec3::splat(s),
                     heading_rot * self.joints[i].local_rotation,

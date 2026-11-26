@@ -148,6 +148,57 @@ fn fs_solid(in: VertexOutput) -> @location(0) vec4<f32> {
 }
 
 // ============================================================================
+// TERRENO 3D CON TEXTURE D'ERBA PER OGNI PIASTRELLA DA 0.25m x 0.25m
+// ============================================================================
+@group(1) @binding(0)
+var grass_tex: texture_2d<f32>;
+@group(1) @binding(1)
+var grass_sampler: sampler;
+
+struct GroundVertexInput {
+    @location(0) local_pos: vec3<f32>,
+    // Coordinate reali sul piano del mondo in unità di piastrelle (1.0 unità UV = 1 piastrella da 0.25 m)
+    @location(1) tile_uv: vec2<f32>,
+};
+
+struct GroundVertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) tile_uv: vec2<f32>,
+    @location(1) world_pos: vec3<f32>,
+};
+
+@vertex
+fn vs_ground(in: GroundVertexInput) -> GroundVertexOutput {
+    var out: GroundVertexOutput;
+    out.clip_position = camera.view_proj * vec4<f32>(in.local_pos, 1.0);
+    out.tile_uv = in.tile_uv;
+    out.world_pos = in.local_pos;
+    return out;
+}
+
+@fragment
+fn fs_ground(in: GroundVertexOutput) -> @location(0) vec4<f32> {
+    // Indice intero della singola piastrella da 0.25m nel mondo (per variare leggermente tonalità/rotazione tra piastrelle!)
+    let cell = floor(in.tile_uv);
+    let local_uv = fract(in.tile_uv);
+
+    // Hash deterministico leggero basato sulle coordinate intere della piastrella (cell.x, cell.y)
+    let h = fract(sin(dot(cell, vec2<f32>(12.9898, 78.233))) * 43758.5453);
+
+    // Campioniamo la texture d'erba tileable
+    let tex_color = textureSample(grass_tex, grass_sampler, in.tile_uv);
+
+    // Piccola variazione naturale di luminosità tra una piastrella da 0.25m e l'altra (+/- 6%)
+    let tile_shade = 0.94 + 0.12 * h;
+
+    // Leggera sfumatura ai bordi estremi del tappeto 17.5m x 17.5m
+    let dist_from_center = max(abs(in.world_pos.x), abs(in.world_pos.z));
+    let edge_fade = 1.0 - smoothstep(7.5, 8.75, dist_from_center) * 0.25;
+
+    return vec4<f32>(tex_color.rgb * tile_shade * edge_fade, tex_color.a);
+}
+
+// ============================================================================
 // OVERLAY 2D HUD + FONT ATLAS "COURIER NEW"
 // uv.x < 0.0 -> geometria solida 2D (rettangoli di sfondo, ghiera bussola, ago)
 // uv.x >= 0.0 -> campionamento texture Alpha dal Font Atlas di Courier New
