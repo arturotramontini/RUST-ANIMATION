@@ -191,11 +191,9 @@ fn fs_ground(in: GroundVertexOutput) -> @location(0) vec4<f32> {
     // Piccola variazione naturale di luminosità tra una piastrella da 0.25m e l'altra (+/- 6%)
     let tile_shade = 0.94 + 0.12 * h;
 
-    // Leggera sfumatura ai bordi estremi del tappeto 17.5m x 17.5m
-    let dist_from_center = max(abs(in.world_pos.x), abs(in.world_pos.z));
-    let edge_fade = 1.0 - smoothstep(7.5, 8.75, dist_from_center) * 0.25;
-
-    return vec4<f32>(tex_color.rgb * tile_shade * edge_fade, tex_color.a);
+    // Nessuna sfumatura forzata a distanza fissa: il tappeto erboso è centrato sull'Origine
+    // e si estende dinamicamente a tutta la dimensione visibile della finestra GPU!
+    return vec4<f32>(tex_color.rgb * tile_shade, tex_color.a);
 }
 
 // ============================================================================

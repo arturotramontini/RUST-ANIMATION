@@ -60,10 +60,30 @@ pub struct CharacterState {
     pub anim_mode: AnimMode,
     pub expression: Expression,
     pub phase_offset: f32,
-    /// ProprietÃ  Tappa 2/3: flag se il personaggio ha un ostacolo davanti che ne blocca l'avanzamento
+    /// Proprietà Tappa 2/3: flag se il personaggio ha un ostacolo davanti che ne blocca l'avanzamento
     pub blocked_by_obstacle: bool,
-    /// ProprietÃ  Tappa 3: punti del Filo di Arianna lasciati sul terreno
+    /// Proprietà Tappa 3: punti del Filo di Arianna lasciati sul terreno
     pub ariadne_trail: Vec<(f64, f64)>,
+    /// Flag per attivare/disattivare il Filo di Arianna per questo personaggio
+    #[serde(default = "default_true")]
+    pub ariadne_enabled: bool,
+    /// Flag per lasciare cadere i sassolini segnalatori sul sentiero
+    #[serde(default = "default_true")]
+    pub drop_pebbles: bool,
+    /// Flag per raccogliere i sassolini dal sentiero quando ci passa sopra
+    #[serde(default)]
+    pub collect_pebbles: bool,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+/// Sassolino segnalatore lasciato sul sentiero (permane anche quando il Filo di Arianna si riavvolge!)
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct PathPebble {
+    pub pos: (f64, f64),
+    pub owner_kind: CharacterKind,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
@@ -89,6 +109,14 @@ pub struct AppState {
     #[serde(default)]
     pub maze: HedgeMaze,
 
+    // Sassolini segnalatori lasciati sui sentieri esplorati (Tappa 3)
+    #[serde(default)]
+    pub pebbles: Vec<PathPebble>,
+    #[serde(default = "default_true")]
+    pub show_ariadne_threads: bool,
+    #[serde(default = "default_true")]
+    pub show_pebbles: bool,
+
     // Stato globale della scena e opzioni di rendering
     pub characters: Vec<CharacterState>,
     pub active_target: ControlTarget,
@@ -99,6 +127,8 @@ pub struct AppState {
     pub use_msaa: bool,
     pub render_opts: RenderOptions,
     pub origin_pos: (f64, f64),
+    #[serde(default)]
+    pub origin_is_set: bool,
 
     // Stato telecamera orbitale 3D
     pub cam_yaw: f32,
@@ -137,6 +167,9 @@ impl Default for AppState {
             },
             maze_win: default_maze_win(),
             maze: HedgeMaze::default(),
+            pebbles: Vec::new(),
+            show_ariadne_threads: true,
+            show_pebbles: true,
             characters: vec![
                 CharacterState {
                     name: "Uomo".to_string(),
@@ -151,6 +184,9 @@ impl Default for AppState {
                     phase_offset: 0.0,
                     blocked_by_obstacle: false,
                     ariadne_trail: vec![(-0.42, -0.05)],
+                    ariadne_enabled: true,
+                    drop_pebbles: true,
+                    collect_pebbles: false,
                 },
                 CharacterState {
                     name: "Donna".to_string(),
@@ -165,6 +201,9 @@ impl Default for AppState {
                     phase_offset: 0.85,
                     blocked_by_obstacle: false,
                     ariadne_trail: vec![(0.42, -0.05)],
+                    ariadne_enabled: true,
+                    drop_pebbles: true,
+                    collect_pebbles: false,
                 },
                 CharacterState {
                     name: "Cane".to_string(),
@@ -179,6 +218,9 @@ impl Default for AppState {
                     phase_offset: 0.42,
                     blocked_by_obstacle: false,
                     ariadne_trail: vec![(0.0, 0.22)],
+                    ariadne_enabled: true,
+                    drop_pebbles: true,
+                    collect_pebbles: false,
                 },
             ],
             active_target: ControlTarget::All,
@@ -192,6 +234,7 @@ impl Default for AppState {
                 show_ponytail: true,
             },
             origin_pos: (0.0, 0.0),
+            origin_is_set: true,
             cam_yaw: 0.28,
             cam_pitch: 0.34,
             cam_dist: 8.50,
@@ -213,9 +256,27 @@ impl AppState {
                         // Garantisce che la finestra GPU e Labirinto siano sempre aperte all'avvio
                         state.gpu_win.open = true;
                         state.maze_win.open = true;
-                        if state.maze.walls.is_empty() {
-                            let start_pos = state.reference_world_pos();
-                            state.maze.generate(start_pos, state.maze.seed.max(1));
+                        // Se un labirinto non è presente (o è di una versione precedente senza griglia h_walls/v_walls),
+                        // lo rigeneriamo automaticamente con lo stesso seme e punto iniziale
+                        if state.maze.walls.is_empty()
+                            || state.maze.h_walls.is_empty()
+                            || state.maze.v_walls.is_empty()
+                        {
+                            if state.maze.walls.is_empty() {
+                                state.maze.requested_width_ew_m = 10.0;
+                                state.maze.requested_length_ns_m = 10.0;
+                            }
+                            let start_pos = if state.maze.walls.is_empty() {
+                                state.reference_world_pos()
+                            } else {
+                                state.maze.start_anchor_pos
+                            };
+                            state.maze.generate(start_pos, state.maze.seed.max(12345));
+                        }
+                        // Se l'origine non è fissata, la fissiamo di default all'ingresso del labirinto
+                        if !state.origin_is_set {
+                            state.origin_pos = state.maze.start_anchor_pos;
+                            state.origin_is_set = true;
                         }
                         println!(" Stato caricato da '{}'", STATE_FILE_PATH);
                         return state;
@@ -634,36 +695,65 @@ fn generate_grass_tile_texture_rgba8() -> (u32, u32, Vec<u8>) {
     (w, h, pixels)
 }
 
-/// Costruisce i 6 vertici (2 triangoli) del tappeto erboso 17.5m x 17.5m a Y = -0.0015
-fn build_grass_ground_quad(world_pos: (f64, f64)) -> [GroundVertex; 6] {
-    let half: i32 = 35;
+/// Calcola la semi-estensione del terreno (in celle da 0.25m) centrata sull'Origine
+/// in modo che copra l'intera finestra GPU 3D (in base a distanza telecamera, aspect ratio della finestra GPU e distanza dall'Origine)
+fn compute_origin_ground_half_cells(
+    ref_world_pos: (f64, f64),
+    origin_pos: (f64, f64),
+    cam_dist: f32,
+    cam_pan_offset: [f32; 3],
+    vp_w: u32,
+    vp_h: u32,
+) -> i32 {
+    let aspect = (vp_w.max(1) as f32 / vp_h.max(1) as f32).max(1.0);
+    // Copertura del frustum della finestra GPU a distanza `cam_dist` (inclusa inclinazione della visuale)
+    let view_radius_m = (cam_dist * aspect * 1.65).max(22.0) as f64;
+    let dist_from_origin = (ref_world_pos.0 - origin_pos.0)
+        .abs()
+        .max((ref_world_pos.1 - origin_pos.1).abs());
+    let pan_reach = (cam_pan_offset[0].abs().max(cam_pan_offset[2].abs())) as f64;
+    let needed_extent_m = (dist_from_origin + pan_reach + view_radius_m).clamp(25.0, 400.0);
+    // Arrotondiamo a multipli di 4 celle (1.0 metro)
+    let cells = ((needed_extent_m / 0.25).ceil() as i32 + 3) & !3;
+    cells.clamp(100, 1600)
+}
+
+/// Costruisce i 6 vertici (2 triangoli) del tappeto erboso CENTRATO SULL'ORIGINE (`origin_pos`)
+/// ed esteso a coprire l'intera finestra GPU!
+fn build_grass_ground_quad(
+    ref_world_pos: (f64, f64),
+    origin_pos: (f64, f64),
+    half_cells: i32,
+) -> [GroundVertex; 6] {
     let step: f64 = 0.25;
-    let extent = half as f32 * step as f32;
+    let extent = half_cells as f32 * step as f32;
 
-    let tile_center_u = ((world_pos.0 / step).rem_euclid(64.0)) as f32;
-    let tile_center_v = ((world_pos.1 / step).rem_euclid(64.0)) as f32;
-    let half_tiles = half as f32;
+    // Posizione dell'Origine nello spazio camera-relative (dove `ref_world_pos` è a (0,0))
+    let cx = (origin_pos.0 - ref_world_pos.0) as f32;
+    let cz = (origin_pos.1 - ref_world_pos.1) as f32;
 
-    let u_min = tile_center_u - half_tiles;
-    let u_max = tile_center_u + half_tiles;
-    let v_min = tile_center_v - half_tiles;
-    let v_max = tile_center_v + half_tiles;
+    // Allineamento delle piastrelle d'erba da 0.25m ancorato esattamente all'Origine (0.0 UV sull'Origine!)
+    let half_tiles = half_cells as f32;
+    let u_min = -half_tiles;
+    let u_max = half_tiles;
+    let v_min = -half_tiles;
+    let v_max = half_tiles;
 
     let y = -0.0015;
     let p00 = GroundVertex {
-        local_pos: [-extent, y, -extent],
+        local_pos: [cx - extent, y, cz - extent],
         tile_uv: [u_min, v_min],
     };
     let p10 = GroundVertex {
-        local_pos: [extent, y, -extent],
+        local_pos: [cx + extent, y, cz - extent],
         tile_uv: [u_max, v_min],
     };
     let p11 = GroundVertex {
-        local_pos: [extent, y, extent],
+        local_pos: [cx + extent, y, cz + extent],
         tile_uv: [u_max, v_max],
     };
     let p01 = GroundVertex {
-        local_pos: [-extent, y, extent],
+        local_pos: [cx - extent, y, cz + extent],
         tile_uv: [u_min, v_max],
     };
 
@@ -1290,9 +1380,237 @@ fn build_combined_template_mesh() -> (Vec<TemplateVertex>, Vec<u16>) {
     (vertices, indices)
 }
 
-fn append_scrolling_ground_grid(
-    world_pos: (f64, f64),
+const ARIADNE_STEP_M: f64 = 0.22;
+const ARIADNE_REWIND_RADIUS_M: f64 = 0.34;
+const PEBBLE_MIN_SPACING_M: f64 = 0.85;
+const PEBBLE_PICKUP_RADIUS_M: f64 = 0.48;
+
+impl CharacterState {
+    /// Colore distintivo del Filo di Arianna per questo personaggio
+    pub fn ariadne_color(&self) -> [f32; 4] {
+        match self.kind {
+            CharacterKind::Male => [0.98, 0.36, 0.32, 1.0],   // Rosso-Corallo vivo per Uomo
+            CharacterKind::Female => [0.28, 0.88, 0.98, 1.0], // Ciano-Azzurro brillante per Donna
+            CharacterKind::Dog => [0.98, 0.78, 0.24, 1.0],    // Oro-Ambra per Cane
+        }
+    }
+
+    /// Lunghezza totale in metri del Filo di Arianna attualmente srotolato
+    pub fn ariadne_length_m(&self) -> f64 {
+        if self.ariadne_trail.is_empty() {
+            return 0.0;
+        }
+        let mut total = 0.0;
+        for w in self.ariadne_trail.windows(2) {
+            let dx = w[1].0 - w[0].0;
+            let dz = w[1].1 - w[0].1;
+            total += (dx * dx + dz * dz).sqrt();
+        }
+        if let Some(&last) = self.ariadne_trail.last() {
+            let dx = self.world_pos.0 - last.0;
+            let dz = self.world_pos.1 - last.1;
+            total += (dx * dx + dz * dz).sqrt();
+        }
+        total
+    }
+
+    /// Aggiorna il Filo di Arianna mentre il personaggio si muove in `pos`:
+    /// - Se il personaggio torna sui suoi passi (si avvicina a un nodo precedente della propria traccia),
+    ///   il filo si RIAVVOLGE automaticamente tagliando la coda fino a quel punto!
+    /// - Se avanza verso terreno nuovo oltre `ARIADNE_STEP_M`, srotola un nuovo nodo.
+    pub fn update_ariadne_trail(&mut self) {
+        if !self.ariadne_enabled {
+            return;
+        }
+        let pos = self.world_pos;
+        if self.ariadne_trail.is_empty() {
+            self.ariadne_trail.push(pos);
+            return;
+        }
+
+        // 1. Controllo riavvolgimento (backtracking):
+        //    Cerchiamo il nodo più antico (indice minore) entro `ARIADNE_REWIND_RADIUS_M`
+        let len = self.ariadne_trail.len();
+        if len >= 2 {
+            let rewind_r2 = ARIADNE_REWIND_RADIUS_M * ARIADNE_REWIND_RADIUS_M;
+            let mut rewind_to: Option<usize> = None;
+            for i in 0..(len - 1) {
+                let p = self.ariadne_trail[i];
+                let dx = pos.0 - p.0;
+                let dz = pos.1 - p.1;
+                if dx * dx + dz * dz <= rewind_r2 {
+                    rewind_to = Some(i);
+                    break;
+                }
+            }
+            if let Some(cut_idx) = rewind_to {
+                self.ariadne_trail.truncate(cut_idx + 1);
+                return;
+            }
+
+            // Controlliamo anche se il personaggio sta camminando all'indietro lungo l'ultimo segmento
+            // `(prev -> last)`: se la distanza da `prev` diminuisce sotto la lunghezza del segmento, riavvolge `last`!
+            let prev = self.ariadne_trail[len - 2];
+            let last = self.ariadne_trail[len - 1];
+            let seg_dx = last.0 - prev.0;
+            let seg_dz = last.1 - prev.1;
+            let seg_len_sq = seg_dx * seg_dx + seg_dz * seg_dz;
+            let to_pos_dx = pos.0 - prev.0;
+            let to_pos_dz = pos.1 - prev.1;
+            let dist_prev_sq = to_pos_dx * to_pos_dx + to_pos_dz * to_pos_dz;
+            if dist_prev_sq + 0.004 < seg_len_sq {
+                self.ariadne_trail.pop();
+                return;
+            }
+        }
+
+        // 2. Srotolamento: se ci siamo allontanati dall'ultimo nodo di almeno `ARIADNE_STEP_M`, aggiungiamo un nodo
+        if let Some(&last) = self.ariadne_trail.last() {
+            let dx = pos.0 - last.0;
+            let dz = pos.1 - last.1;
+            if dx * dx + dz * dz >= ARIADNE_STEP_M * ARIADNE_STEP_M {
+                self.ariadne_trail.push(pos);
+            }
+        }
+    }
+}
+
+/// Disegna in 3D sul terreno:
+/// - il **Filo di Arianna** di ciascun personaggio visibile (con il suo colore distintivo, riavvolgibile)
+/// - i **Sassolini Segnalatori** lasciati sui sentieri già esplorati
+fn append_ariadne_threads_and_pebbles(
+    app_state: &AppState,
+    ref_world_pos: (f64, f64),
+    out_segments: &mut Vec<GpuSegmentInstance>,
+) {
+    let cull_radius = 225.0_f64;
+
+    // 1. Filo di Arianna per ciascun personaggio
+    if app_state.show_ariadne_threads {
+        for (idx, ch) in app_state.characters.iter().enumerate() {
+            if !ch.visible || ch.ariadne_trail.is_empty() {
+                continue;
+            }
+            let color = ch.ariadne_color();
+            // Leggero offset verticale distinto per ciascun personaggio (2.2 cm .. 3.0 cm da terra)
+            let y_thread = 0.022 + (idx as f32) * 0.004;
+            let thread_thickness = 0.0045;
+            let knot_radius = 0.0075;
+
+            // Piccola spola/ancora sul punto iniziale del filo
+            let first = ch.ariadne_trail[0];
+            let fx = (first.0 - ref_world_pos.0) as f32;
+            let fz = (first.1 - ref_world_pos.1) as f32;
+            if (fx as f64).abs() <= cull_radius && (fz as f64).abs() <= cull_radius {
+                out_segments.push(GpuSegmentInstance {
+                    start_and_radius: [fx, y_thread, fz, 0.016],
+                    end_and_thickness: [fx, y_thread + 0.07, fz, 0.0035],
+                    color,
+                });
+            }
+
+            // Segmenti del filo lungo la traccia
+            for pair in ch.ariadne_trail.windows(2) {
+                let p0 = pair[0];
+                let p1 = pair[1];
+                if (p0.0 - ref_world_pos.0).abs() > cull_radius
+                    && (p1.0 - ref_world_pos.0).abs() > cull_radius
+                {
+                    continue;
+                }
+                if (p0.1 - ref_world_pos.1).abs() > cull_radius
+                    && (p1.1 - ref_world_pos.1).abs() > cull_radius
+                {
+                    continue;
+                }
+                let x0 = (p0.0 - ref_world_pos.0) as f32;
+                let z0 = (p0.1 - ref_world_pos.1) as f32;
+                let x1 = (p1.0 - ref_world_pos.0) as f32;
+                let z1 = (p1.1 - ref_world_pos.1) as f32;
+
+                out_segments.push(GpuSegmentInstance {
+                    start_and_radius: [x0, y_thread, z0, knot_radius],
+                    end_and_thickness: [x1, y_thread, z1, thread_thickness],
+                    color,
+                });
+            }
+
+            // Ultimo tratto elastico dall'ultimo nodo fino ai piedi del personaggio
+            if let Some(&last) = ch.ariadne_trail.last() {
+                let x0 = (last.0 - ref_world_pos.0) as f32;
+                let z0 = (last.1 - ref_world_pos.1) as f32;
+                let x1 = (ch.world_pos.0 - ref_world_pos.0) as f32;
+                let z1 = (ch.world_pos.1 - ref_world_pos.1) as f32;
+                out_segments.push(GpuSegmentInstance {
+                    start_and_radius: [x0, y_thread, z0, knot_radius],
+                    end_and_thickness: [x1, y_thread, z1, thread_thickness],
+                    color,
+                });
+            }
+        }
+    }
+
+    // 2. Sassolini segnalatori sui sentieri esplorati
+    if app_state.show_pebbles {
+        for (p_idx, pebble) in app_state.pebbles.iter().enumerate() {
+            let dx = pebble.pos.0 - ref_world_pos.0;
+            let dz = pebble.pos.1 - ref_world_pos.1;
+            if dx.abs() > cull_radius || dz.abs() > cull_radius {
+                continue;
+            }
+            let px = dx as f32;
+            let pz = dz as f32;
+
+            // Colore del sassolino: pietra chiara con sfumatura legata al personaggio che l'ha lasciato
+            let stone_col = match pebble.owner_kind {
+                CharacterKind::Male => [0.92, 0.78, 0.68, 1.0],
+                CharacterKind::Female => [0.75, 0.90, 0.95, 1.0],
+                CharacterKind::Dog => [0.95, 0.88, 0.62, 1.0],
+            };
+            let accent_col = match pebble.owner_kind {
+                CharacterKind::Male => [0.98, 0.42, 0.36, 1.0],
+                CharacterKind::Female => [0.32, 0.88, 0.98, 1.0],
+                CharacterKind::Dog => [0.98, 0.78, 0.25, 1.0],
+            };
+
+            // Disegniamo un piccolo mucchietto di 3 sassolini 3D sul sentiero così sono ben visibili sull'erba
+            let angle = (p_idx as f32) * 1.7;
+            let (s, c) = angle.sin_cos();
+            let o1 = (px + c * 0.024, pz + s * 0.024);
+            let o2 = (px - s * 0.022, pz + c * 0.022);
+
+            // Sassolino centrale principale
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [px, 0.020, pz, 0.024],
+                end_and_thickness: [px, 0.020, pz, 0.0],
+                color: stone_col,
+            });
+            // Gemma/segno colorato sopra il sassolino centrale
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [px, 0.036, pz, 0.011],
+                end_and_thickness: [px, 0.036, pz, 0.0],
+                color: accent_col,
+            });
+            // Due sassolini minori accanto
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [o1.0, 0.014, o1.1, 0.016],
+                end_and_thickness: [o1.0, 0.014, o1.1, 0.0],
+                color: stone_col,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [o2.0, 0.013, o2.1, 0.014],
+                end_and_thickness: [o2.0, 0.013, o2.1, 0.0],
+                color: stone_col,
+            });
+        }
+    }
+}
+
+/// Disegna la griglia del terreno CENTRATA SULL'ORIGINE (`origin_pos`) ed estesa a coprire la finestra GPU
+fn append_origin_centered_ground_grid(
+    ref_world_pos: (f64, f64),
     origin_pos: (f64, f64),
+    half_cells: i32,
     show_grid: bool,
     out: &mut Vec<GpuSegmentInstance>,
 ) {
@@ -1302,87 +1620,86 @@ fn append_scrolling_ground_grid(
     let axis_ns_color = [0.11, 0.20, 0.32, 1.0];
     let origin_beacon_color = [0.95, 0.78, 0.32, 1.0];
 
-    let half: i32 = 35;
-    let step: f64 = 0.25;
-    let extent = half as f32 * step as f32;
+    let step: f32 = 0.25;
+    let extent = half_cells as f32 * step;
+
+    // Centro della griglia = Origine fissata (`origin_pos`) espressa rispetto a `ref_world_pos`
+    let rel_origin_x = (origin_pos.0 - ref_world_pos.0) as f32;
+    let rel_origin_z = (origin_pos.1 - ref_world_pos.1) as f32;
 
     if show_grid {
-        let base_cell_x = (world_pos.0 / step).floor() as i64;
-        let base_cell_z = (world_pos.1 / step).floor() as i64;
-        let origin_cell_x = (origin_pos.0 / step).round() as i64;
-        let origin_cell_z = (origin_pos.1 / step).round() as i64;
+        let min_x = rel_origin_x - extent;
+        let max_x = rel_origin_x + extent;
+        let min_z = rel_origin_z - extent;
+        let max_z = rel_origin_z + extent;
 
-        let frac_x = (world_pos.0 - (base_cell_x as f64 * step)) as f32;
-        let frac_z = (world_pos.1 - (base_cell_z as f64 * step)) as f32;
+        // Se la finestra GPU inquadra un'area molto vasta (> 90m per lato), disegniamo le linee ogni 1.0m
+        // oltre alle suddivisioni da 0.25m così da non saturare il buffer e mantenere la griglia nitida
+        let skip_minor = half_cells > 480;
 
-        for i in -half..=half {
-            let world_idx_z = base_cell_z + i as i64;
-            let local_z = (i as f32 * step as f32) - frac_z;
-            if local_z.abs() <= extent {
-                let is_origin_axis = world_idx_z == origin_cell_z;
-                let is_meter_line = world_idx_z.rem_euclid(4) == 0;
-                let (col, thick) = if is_origin_axis {
-                    (axis_ew_color, -0.00095)
-                } else if is_meter_line {
-                    (grid_major_color, -0.00075)
-                } else {
-                    (grid_minor_color, -0.00060)
-                };
-
-                out.push(GpuSegmentInstance {
-                    start_and_radius: [-extent, 0.0, local_z, 0.0],
-                    end_and_thickness: [extent, 0.0, local_z, thick],
-                    color: col,
-                });
+        for i in -half_cells..=half_cells {
+            let is_origin_axis = i == 0;
+            let is_meter_line = i.rem_euclid(4) == 0;
+            if skip_minor && !is_meter_line {
+                continue;
             }
 
-            let world_idx_x = base_cell_x + i as i64;
-            let local_x = (i as f32 * step as f32) - frac_x;
-            if local_x.abs() <= extent {
-                let is_origin_axis = world_idx_x == origin_cell_x;
-                let is_meter_line = world_idx_x.rem_euclid(4) == 0;
-                let (col, thick) = if is_origin_axis {
-                    (axis_ns_color, -0.00095)
-                } else if is_meter_line {
-                    (grid_major_color, -0.00075)
-                } else {
-                    (grid_minor_color, -0.00060)
-                };
+            let offset = i as f32 * step;
 
-                out.push(GpuSegmentInstance {
-                    start_and_radius: [local_x, 0.0, -extent, 0.0],
-                    end_and_thickness: [local_x, 0.0, extent, thick],
-                    color: col,
-                });
-            }
+            // Linea parallela a Est-Ovest (varia lungo Z attorno a `rel_origin_z`)
+            let local_z = rel_origin_z + offset;
+            let (col_ew, thick_ew) = if is_origin_axis {
+                (axis_ew_color, -0.00095)
+            } else if is_meter_line {
+                (grid_major_color, -0.00075)
+            } else {
+                (grid_minor_color, -0.00060)
+            };
+            out.push(GpuSegmentInstance {
+                start_and_radius: [min_x, 0.0, local_z, 0.0],
+                end_and_thickness: [max_x, 0.0, local_z, thick_ew],
+                color: col_ew,
+            });
+
+            // Linea parallela a Nord-Sud (varia lungo X attorno a `rel_origin_x`)
+            let local_x = rel_origin_x + offset;
+            let (col_ns, thick_ns) = if is_origin_axis {
+                (axis_ns_color, -0.00095)
+            } else if is_meter_line {
+                (grid_major_color, -0.00075)
+            } else {
+                (grid_minor_color, -0.00060)
+            };
+            out.push(GpuSegmentInstance {
+                start_and_radius: [local_x, 0.0, min_z, 0.0],
+                end_and_thickness: [local_x, 0.0, max_z, thick_ns],
+                color: col_ns,
+            });
         }
     }
 
-    let rel_origin_x = (origin_pos.0 - world_pos.0) as f32;
-    let rel_origin_z = (origin_pos.1 - world_pos.1) as f32;
-    if rel_origin_x.abs() <= extent * 2.0 && rel_origin_z.abs() <= extent * 2.0 {
-        let cross_r = 0.08;
-        out.push(GpuSegmentInstance {
-            start_and_radius: [rel_origin_x - cross_r, 0.0, rel_origin_z, 0.0],
-            end_and_thickness: [rel_origin_x + cross_r, 0.0, rel_origin_z, 0.0018],
-            color: origin_beacon_color,
-        });
-        out.push(GpuSegmentInstance {
-            start_and_radius: [rel_origin_x, 0.0, rel_origin_z - cross_r, 0.0],
-            end_and_thickness: [rel_origin_x, 0.0, rel_origin_z + cross_r, 0.0018],
-            color: origin_beacon_color,
-        });
-        out.push(GpuSegmentInstance {
-            start_and_radius: [rel_origin_x, 0.0, rel_origin_z, 0.012],
-            end_and_thickness: [rel_origin_x, 0.16, rel_origin_z, 0.0022],
-            color: origin_beacon_color,
-        });
-        out.push(GpuSegmentInstance {
-            start_and_radius: [rel_origin_x, 0.16, rel_origin_z, 0.011],
-            end_and_thickness: [rel_origin_x, 0.16, rel_origin_z, 0.0],
-            color: origin_beacon_color,
-        });
-    }
+    // Indicatore/paletto giallo dell'Origine sempre al centro della griglia
+    let cross_r = 0.08;
+    out.push(GpuSegmentInstance {
+        start_and_radius: [rel_origin_x - cross_r, 0.0, rel_origin_z, 0.0],
+        end_and_thickness: [rel_origin_x + cross_r, 0.0, rel_origin_z, 0.0018],
+        color: origin_beacon_color,
+    });
+    out.push(GpuSegmentInstance {
+        start_and_radius: [rel_origin_x, 0.0, rel_origin_z - cross_r, 0.0],
+        end_and_thickness: [rel_origin_x, 0.0, rel_origin_z + cross_r, 0.0018],
+        color: origin_beacon_color,
+    });
+    out.push(GpuSegmentInstance {
+        start_and_radius: [rel_origin_x, 0.0, rel_origin_z, 0.012],
+        end_and_thickness: [rel_origin_x, 0.16, rel_origin_z, 0.0022],
+        color: origin_beacon_color,
+    });
+    out.push(GpuSegmentInstance {
+        start_and_radius: [rel_origin_x, 0.16, rel_origin_z, 0.011],
+        end_and_thickness: [rel_origin_x, 0.16, rel_origin_z, 0.0],
+        color: origin_beacon_color,
+    });
 }
 
 #[allow(deprecated)]
@@ -1648,7 +1965,7 @@ fn main() {
     });
     let num_indices = template_indices.len() as u32;
 
-    let max_instances = 8192usize;
+    let max_instances = 16_384usize;
     let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("GpuSegmentInstance Buffer"),
         size: (max_instances * std::mem::size_of::<GpuSegmentInstance>()) as u64,
@@ -1656,7 +1973,7 @@ fn main() {
         mapped_at_creation: false,
     });
 
-    let max_solid_vertices = 32_768usize;
+    let max_solid_vertices = 65_536usize;
     let solid_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Solid Mesh Vertex Buffer"),
         size: (max_solid_vertices * std::mem::size_of::<SolidVertex>()) as u64,
@@ -1975,6 +2292,12 @@ fn main() {
     let mut fps_measured: f64 = TARGET_FPS as f64;
     let mut frame_intervals_ms: VecDeque<f64> = VecDeque::with_capacity(ROLLING_WINDOW);
 
+    // Stato dei tasti freccia premuti per il controllo in tempo reale del movimento e della rotazione
+    let mut arrow_up_held = false;
+    let mut arrow_down_held = false;
+    let mut arrow_left_held = false;
+    let mut arrow_right_held = false;
+
     let mut instances: Vec<GpuSegmentInstance> = Vec::with_capacity(max_instances);
     let mut solid_vertices: Vec<SolidVertex> = Vec::with_capacity(max_solid_vertices);
     let mut hud_vertices: Vec<HudVertex> = Vec::with_capacity(max_hud_vertices);
@@ -2015,19 +2338,53 @@ fn main() {
                     }
                     WindowEvent::MouseWheel { delta, .. } if !egui_resp.consumed => {
                         let scroll = match delta {
-                            MouseScrollDelta::LineDelta(_, y) => y * 0.35,
-                            MouseScrollDelta::PixelDelta(pos) => pos.y as f32 * 0.008,
+                            MouseScrollDelta::LineDelta(_, y) => y * 0.55,
+                            MouseScrollDelta::PixelDelta(pos) => pos.y as f32 * 0.012,
                         };
-                        app_state.cam_dist = (app_state.cam_dist - scroll).clamp(0.7, 30.0);
+                        let zoom_step = scroll * (app_state.cam_dist * 0.12).max(0.35);
+                        app_state.cam_dist = (app_state.cam_dist - zoom_step).clamp(0.7, 150.0);
                     }
-                    WindowEvent::KeyboardInput { event, .. } if !egui_ctx.wants_keyboard_input() => {
-                        if event.state == ElementState::Pressed {
-                            if let PhysicalKey::Code(code) = event.physical_key {
+                    WindowEvent::Focused(false) => {
+                        arrow_up_held = false;
+                        arrow_down_held = false;
+                        arrow_left_held = false;
+                        arrow_right_held = false;
+                    }
+                    WindowEvent::KeyboardInput { event, .. } => {
+                        let is_pressed = event.state == ElementState::Pressed;
+                        if let PhysicalKey::Code(code) = event.physical_key {
+                            // I tasti freccia controllano SEMPRE il movimento e la rotazione del personaggio/gruppo
+                            // (anche se una finestra egui ha il focus!)
+                            match code {
+                                KeyCode::ArrowUp => {
+                                    arrow_up_held = is_pressed;
+                                }
+                                KeyCode::ArrowDown => {
+                                    if is_pressed && !arrow_down_held && !event.repeat {
+                                        // Alla prima pressione di Freccia GIÙ: ruota subito di 180 gradi (PI radianti)
+                                        // e poi avanza in quella nuova direzione finché resta premuto!
+                                        app_state.rotate_target_heading(std::f32::consts::PI);
+                                    }
+                                    arrow_down_held = is_pressed;
+                                }
+                                KeyCode::ArrowLeft => {
+                                    arrow_left_held = is_pressed;
+                                }
+                                KeyCode::ArrowRight => {
+                                    arrow_right_held = is_pressed;
+                                }
+                                _ => {}
+                            }
+
+                            if is_pressed && !egui_ctx.wants_keyboard_input() {
                                 match code {
                                     KeyCode::Escape => {
                                         app_state.save_to_file();
                                         elwt.exit();
                                     }
+                                    // I tasti 1, 2, 3, 4 definiscono il tipo di movimento selezionato
+                                    // ma NON lo fanno partire da soli (parte solo tenendo premuto Freccia SU o Freccia GIÙ;
+                                    // con 1 = Idle il personaggio resta comunque fermo)
                                     KeyCode::Digit1 => {
                                         app_state.set_target_anim_mode(AnimMode::Idle);
                                     }
@@ -2100,30 +2457,22 @@ fn main() {
                                         app_state.render_opts.show_head_meridians =
                                             !app_state.render_opts.show_head_meridians;
                                     }
-                                    KeyCode::Space => {
-                                        app_state.paused = !app_state.paused;
-                                    }
-                                    KeyCode::ArrowLeft | KeyCode::KeyA => {
+                                    // Nota: il tasto Spazio non ha più alcuna funzione di stop/continua
+                                    KeyCode::KeyA => {
                                         app_state.cam_yaw -= 0.10;
                                     }
-                                    KeyCode::ArrowRight | KeyCode::KeyD => {
+                                    KeyCode::KeyD => {
                                         app_state.cam_yaw += 0.10;
                                     }
-                                    KeyCode::ArrowUp => {
-                                        app_state.cam_pitch =
-                                            (app_state.cam_pitch + 0.08).clamp(-1.2, 1.2);
-                                    }
-                                    KeyCode::ArrowDown => {
-                                        app_state.cam_pitch =
-                                            (app_state.cam_pitch - 0.08).clamp(-1.2, 1.2);
-                                    }
                                     KeyCode::KeyW => {
+                                        let step = (app_state.cam_dist * 0.08).max(0.30);
                                         app_state.cam_dist =
-                                            (app_state.cam_dist - 0.30).clamp(0.7, 30.0);
+                                            (app_state.cam_dist - step).clamp(0.7, 150.0);
                                     }
                                     KeyCode::KeyS => {
+                                        let step = (app_state.cam_dist * 0.08).max(0.30);
                                         app_state.cam_dist =
-                                            (app_state.cam_dist + 0.30).clamp(0.7, 30.0);
+                                            (app_state.cam_dist + step).clamp(0.7, 150.0);
                                     }
                                     KeyCode::KeyQ => {
                                         app_state.rotate_target_heading(-0.10);
@@ -2133,6 +2482,7 @@ fn main() {
                                     }
                                     KeyCode::KeyN => {
                                         app_state.origin_pos = app_state.reference_world_pos();
+                                        app_state.origin_is_set = true;
                                     }
                                     KeyCode::KeyR => {
                                         app_state.cam_yaw = 0.28;
@@ -2165,9 +2515,28 @@ fn main() {
                         let dt = (raw_dt as f32).min(0.1);
                         last_frame = prep_start;
 
-                        // 1. Avanzamento dei personaggi sul terreno + Controllo collisioni con i Muri di Siepe (Punto 3)
-                        if !app_state.paused {
-                            anim_time += dt;
+                        // 1. Rotazione continua con Freccia SINISTRA e Freccia DESTRA (senso invertito)
+                        //    Funziona contemporaneamente a Freccia SU / Freccia GIÙ!
+                        let turn_speed_rad_per_sec = 2.2_f32;
+                        let mut turn_delta = 0.0_f32;
+                        if arrow_left_held {
+                            turn_delta += turn_speed_rad_per_sec * dt;
+                        }
+                        if arrow_right_held {
+                            turn_delta -= turn_speed_rad_per_sec * dt;
+                        }
+                        if turn_delta.abs() > 0.00001 {
+                            app_state.rotate_target_heading(turn_delta);
+                        }
+
+                        // Il movimento parte/continua SOLO mentre si tiene premuto Freccia SU o Freccia GIÙ
+                        app_state.paused = false;
+                        let move_key_active = arrow_up_held || arrow_down_held;
+                        anim_time += dt;
+
+                        // 2. Avanzamento dei personaggi sul terreno + Controllo collisioni con i Muri di Siepe (Punto 3)
+                        //    Usiamo un ingombro fisso da fermo (indipendente dallo scale) + scorrimento lungo i muri (wall-sliding)
+                        if move_key_active {
                             for idx in 0..app_state.characters.len() {
                                 let should_move = match app_state.active_target {
                                     ControlTarget::All => true,
@@ -2186,54 +2555,80 @@ fn main() {
                                 let step_dist = speed_mps * (dt as f64);
                                 let yaw = app_state.characters[idx].heading_yaw as f64;
                                 let cur_pos = app_state.characters[idx].world_pos;
-                                let scale = app_state.characters[idx].scale as f64;
 
-                                // Raggio fisico di collisione sul piano XZ + sonda frontale ("davanti a ostacolo")
-                                let body_radius = (0.24 * scale).clamp(0.14, 0.55);
-                                let probe_dist = step_dist.max(0.06);
-                                let next_x = cur_pos.0 + yaw.sin() * step_dist;
-                                let next_z = cur_pos.1 + yaw.cos() * step_dist;
-                                let probe_x = cur_pos.0 + yaw.sin() * probe_dist;
-                                let probe_z = cur_pos.1 + yaw.cos() * probe_dist;
-
-                                let blocked = app_state
-                                    .maze
-                                    .check_collision(next_x, next_z, body_radius)
-                                    || app_state
-                                        .maze
-                                        .check_collision(probe_x, probe_z, body_radius);
+                                let dx = yaw.sin() * step_dist;
+                                let dz = yaw.cos() * step_dist;
+                                let (new_pos, blocked) =
+                                    app_state.maze.resolve_movement(cur_pos, dx, dz, yaw);
 
                                 app_state.characters[idx].blocked_by_obstacle = blocked;
 
-                                if !blocked && step_dist > 0.0 {
-                                    app_state.characters[idx].world_pos = (next_x, next_z);
+                                if !blocked && (new_pos.0 != cur_pos.0 || new_pos.1 != cur_pos.1) {
+                                    app_state.characters[idx].world_pos = new_pos;
+                                    // Aggiorna il Filo di Arianna individuale (srotola o riavvolge se torna sui suoi passi!)
+                                    app_state.characters[idx].update_ariadne_trail();
+
+                                    // Gestione Sassolini Segnalatori:
+                                    // - Se "Raccogli dal sentiero" è attivo, raccoglie i sassolini entro `PEBBLE_PICKUP_RADIUS_M`
+                                    // - Se "Lascia cadere sul sentiero" è attivo, deposita un sassolino se non ce n'è già uno vicino
+                                    let collect = app_state.characters[idx].collect_pebbles;
+                                    let drop = app_state.characters[idx].drop_pebbles;
+                                    let kind = app_state.characters[idx].kind;
+
+                                    if collect {
+                                        let r2 = PEBBLE_PICKUP_RADIUS_M * PEBBLE_PICKUP_RADIUS_M;
+                                        app_state.pebbles.retain(|p| {
+                                            let pdx = p.pos.0 - new_pos.0;
+                                            let pdz = p.pos.1 - new_pos.1;
+                                            (pdx * pdx + pdz * pdz) > r2
+                                        });
+                                    } else if drop {
+                                        let min_d2 =
+                                            PEBBLE_MIN_SPACING_M * PEBBLE_MIN_SPACING_M;
+                                        let any_close = app_state.pebbles.iter().any(|p| {
+                                            let pdx = p.pos.0 - new_pos.0;
+                                            let pdz = p.pos.1 - new_pos.1;
+                                            (pdx * pdx + pdz * pdz) < min_d2
+                                        });
+                                        if !any_close {
+                                            app_state.pebbles.push(PathPebble {
+                                                pos: new_pos,
+                                                owner_kind: kind,
+                                            });
+                                        }
+                                    }
                                 }
                             }
                         } else {
-                            // Anche in pausa aggiorniamo la proprietà `blocked_by_obstacle` se si ruota il personaggio davanti a un muro
+                            // Quando Freccia SU / GIÙ non sono premuti, i personaggi stanno fermi ma aggiornano la sonda ostacolo se ruotano
                             for idx in 0..app_state.characters.len() {
                                 let yaw = app_state.characters[idx].heading_yaw as f64;
                                 let cur_pos = app_state.characters[idx].world_pos;
-                                let scale = app_state.characters[idx].scale as f64;
-                                let body_radius = (0.24 * scale).clamp(0.14, 0.55);
-                                let probe_x = cur_pos.0 + yaw.sin() * 0.08;
-                                let probe_z = cur_pos.1 + yaw.cos() * 0.08;
-                                app_state.characters[idx].blocked_by_obstacle = app_state
-                                    .maze
-                                    .check_collision(probe_x, probe_z, body_radius);
+                                let (_, blocked) =
+                                    app_state.maze.resolve_movement(cur_pos, 0.0, 0.0, yaw);
+                                app_state.characters[idx].blocked_by_obstacle = blocked;
                             }
                         }
 
                         let ref_world_pos = app_state.reference_world_pos();
                         let ref_heading_yaw = app_state.reference_heading_yaw();
+                        let ground_half_cells = compute_origin_ground_half_cells(
+                            ref_world_pos,
+                            app_state.origin_pos,
+                            app_state.cam_dist,
+                            app_state.cam_pan_offset,
+                            gpu_viewport.width,
+                            gpu_viewport.height,
+                        );
 
-                        // 2. Aggiorna la cinematica 3D e genera la geometria GPU per terreno, Labirinto di Siepi e personaggi visibili
+                        // 3. Aggiorna la cinematica 3D e genera la geometria GPU per terreno (centrato sull'Origine), Labirinto di Siepi e personaggi visibili
                         instances.clear();
                         solid_vertices.clear();
 
-                        append_scrolling_ground_grid(
+                        append_origin_centered_ground_grid(
                             ref_world_pos,
                             app_state.origin_pos,
+                            ground_half_cells,
                             app_state.show_grid,
                             &mut instances,
                         );
@@ -2243,6 +2638,13 @@ fn main() {
                             ref_world_pos,
                             &mut instances,
                             &mut solid_vertices,
+                        );
+
+                        // Aggiunge il Filo di Arianna individuale riavvolgibile e i Sassolini Segnalatori (Tappa 3)
+                        append_ariadne_threads_and_pebbles(
+                            &app_state,
+                            ref_world_pos,
+                            &mut instances,
                         );
 
                         for (idx, ch) in app_state.characters.iter().enumerate() {
@@ -2263,12 +2665,15 @@ fn main() {
                                         app_state.move_all_together || idx == active_idx
                                     }
                                 };
-                                // Se il personaggio è bloccato da un muro di siepe davanti a sé, passa in posa Idle finché non cambia direzione!
-                                let effective_mode = if is_active_mover && !ch.blocked_by_obstacle {
-                                    ch.anim_mode
-                                } else {
-                                    AnimMode::Idle
-                                };
+                                // L'animazione di movimento (Walk/Run/Jump) è attiva SOLO mentre si tiene premuto Freccia SU o GIÙ
+                                // e il personaggio non è bloccato da un ostacolo! Altrimenti resta in posa di riposo (Idle).
+                                let effective_mode =
+                                    if move_key_active && is_active_mover && !ch.blocked_by_obstacle
+                                    {
+                                        ch.anim_mode
+                                    } else {
+                                        AnimMode::Idle
+                                    };
 
                                 animate_skeleton(
                                     skel,
@@ -2299,7 +2704,11 @@ fn main() {
                             bytemuck::cast_slice(&solid_vertices),
                         );
                         if app_state.show_grass_tiles {
-                            let ground_quad = build_grass_ground_quad(ref_world_pos);
+                            let ground_quad = build_grass_ground_quad(
+                                ref_world_pos,
+                                app_state.origin_pos,
+                                ground_half_cells,
+                            );
                             queue.write_buffer(
                                 &ground_vertex_buffer,
                                 0,
@@ -2340,11 +2749,17 @@ fn main() {
                                         .strong()
                                         .color(egui::Color32::from_rgb(110, 235, 160)),
                                     );
-                                    if app_state.paused {
+                                    if move_key_active {
                                         ui.label(
-                                            egui::RichText::new("[PAUSA]")
+                                            egui::RichText::new("[IN MARCIA]")
                                                 .strong()
-                                                .color(egui::Color32::from_rgb(250, 190, 80)),
+                                                .color(egui::Color32::from_rgb(100, 220, 255)),
+                                        );
+                                    } else {
+                                        ui.label(
+                                            egui::RichText::new("[FERMO: Usa Freccia SU/GIÙ]")
+                                                .small()
+                                                .color(egui::Color32::from_rgb(200, 200, 210)),
                                         );
                                     }
                                 });
@@ -2405,17 +2820,13 @@ fn main() {
 
                                 ui.separator();
                                 ui.horizontal(|ui| {
-                                    let pause_label = if app_state.paused {
-                                        "▶ Riprendi [Spazio]"
-                                    } else {
-                                        "⏸ Pausa [Spazio]"
-                                    };
-                                    if ui.button(pause_label).clicked() {
-                                        app_state.paused = !app_state.paused;
-                                    }
                                     if ui.button("💾 Salva Stato JSON").clicked() {
                                         app_state.save_to_file();
                                     }
+                                    ui.label(
+                                        egui::RichText::new("Frecce: ↑ Avanza | ↓ 180°+Avanza | ←/→ Ruota")
+                                            .small(),
+                                    );
                                 });
                             }) {
                                 app_state.perf_win.pos = [
@@ -2554,6 +2965,7 @@ fn main() {
                                 ui.horizontal_wrapped(|ui| {
                                     if ui.button("📍 Fissa Origine Qui [N]").clicked() {
                                         app_state.origin_pos = app_state.reference_world_pos();
+                                        app_state.origin_is_set = true;
                                     }
                                     if ui.button("🔄 Riallinea Gruppo").clicked() {
                                         let center = app_state.reference_world_pos();
@@ -2567,6 +2979,7 @@ fn main() {
                                                 center.0 + ox * c_cos + oz * s,
                                                 center.1 - ox * s + oz * c_cos,
                                             );
+                                            ch.ariadne_trail = vec![ch.world_pos];
                                         }
                                     }
                                     if ui.button("🎥 Reset Camera [R]").clicked() {
@@ -2574,6 +2987,86 @@ fn main() {
                                         app_state.cam_pitch = 0.34;
                                         app_state.cam_dist = 8.50;
                                         app_state.cam_pan_offset = [0.0, 0.52, 0.0];
+                                    }
+                                });
+
+                                ui.separator();
+                                ui.label(
+                                    egui::RichText::new("🧶 Filo di Arianna & 🪨 Sassolini:")
+                                        .strong(),
+                                );
+                                ui.horizontal_wrapped(|ui| {
+                                    ui.checkbox(
+                                        &mut app_state.show_ariadne_threads,
+                                        "Mostra Fili d'Arianna",
+                                    );
+                                    ui.checkbox(
+                                        &mut app_state.show_pebbles,
+                                        format!("Mostra Sassolini ({})", app_state.pebbles.len()),
+                                    );
+                                });
+
+                                for ch in &mut app_state.characters {
+                                    let c32 = {
+                                        let col = ch.ariadne_color();
+                                        egui::Color32::from_rgb(
+                                            (col[0] * 255.0) as u8,
+                                            (col[1] * 255.0) as u8,
+                                            (col[2] * 255.0) as u8,
+                                        )
+                                    };
+                                    let len_m = ch.ariadne_length_m();
+                                    ui.group(|ui| {
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                egui::RichText::new(format!("● {}", ch.name))
+                                                    .strong()
+                                                    .color(c32),
+                                            );
+                                            ui.checkbox(&mut ch.ariadne_enabled, "Filo attivo");
+                                            ui.label(
+                                                egui::RichText::new(format!(
+                                                    "{:.1}m ({} nodi)",
+                                                    len_m,
+                                                    ch.ariadne_trail.len()
+                                                ))
+                                                .monospace()
+                                                .small(),
+                                            );
+                                        });
+                                        ui.horizontal_wrapped(|ui| {
+                                            if ui
+                                                .checkbox(
+                                                    &mut ch.drop_pebbles,
+                                                    "🪨 Lascia sassolini",
+                                                )
+                                                .changed()
+                                                && ch.drop_pebbles
+                                            {
+                                                ch.collect_pebbles = false;
+                                            }
+                                            if ui
+                                                .checkbox(
+                                                    &mut ch.collect_pebbles,
+                                                    "🧹 Raccogli sassolini",
+                                                )
+                                                .changed()
+                                                && ch.collect_pebbles
+                                            {
+                                                ch.drop_pebbles = false;
+                                            }
+                                        });
+                                    });
+                                }
+
+                                ui.horizontal_wrapped(|ui| {
+                                    if ui.button("🧶 Riavvolgi Tutti i Fili").clicked() {
+                                        for ch in &mut app_state.characters {
+                                            ch.ariadne_trail = vec![ch.world_pos];
+                                        }
+                                    }
+                                    if ui.button("🧹 Rimuovi Tutti i Sassolini").clicked() {
+                                        app_state.pebbles.clear();
                                     }
                                 });
                             }) {
@@ -2600,6 +3093,10 @@ fn main() {
                                 ui.checkbox(
                                     &mut app_state.maze.enabled,
                                     "Mostra Labirinto e Blocca Ostacoli",
+                                );
+                                ui.checkbox(
+                                    &mut app_state.maze.show_wall_outlines,
+                                    "Mostra Contorni dei Muri di Siepe",
                                 );
                                 ui.separator();
 
@@ -2636,25 +3133,44 @@ fn main() {
                                 ui.add_space(4.0);
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "• Larghezza percorsi: {:.1} m\n• Spessore muri siepe: {:.1} m\n• Altezza muri siepe: {:.1} m",
+                                        "• Larghezza minima percorsi: {:.1} m (+ zone ampie)\n• Spessore muri siepe: {:.1} m | Altezza: {:.1} m",
                                         CORRIDOR_WIDTH_M, WALL_THICKNESS_M, WALL_HEIGHT_M
                                     ))
                                     .small(),
                                 );
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "Celle: {} x {} ({:.1}m x {:.1}m reali, {} segmenti siepe)",
+                                        "Celle: {} x {} ({:.1}m x {:.1}m) | Piazzette: {} | Percorsi uscita: ~{}",
                                         app_state.maze.cols,
                                         app_state.maze.rows,
                                         app_state.maze.actual_width_ew_m,
                                         app_state.maze.actual_length_ns_m,
-                                        app_state.maze.walls.len()
+                                        app_state.maze.open_zones_count,
+                                        app_state.maze.distinct_routes_count
                                     ))
                                     .small()
                                     .monospace(),
                                 );
 
                                 ui.separator();
+                                // Pulsante Toggle ON/OFF per suggerire la traccia di uscita
+                                let hint_btn_text = if app_state.maze.show_exit_hint {
+                                    "💡 Suggerisci Traccia Uscita: ON (Attiva)"
+                                } else {
+                                    "💡 Suggerisci Traccia Uscita: OFF"
+                                };
+                                let hint_btn = egui::Button::new(
+                                    egui::RichText::new(hint_btn_text)
+                                        .strong()
+                                        .color(if app_state.maze.show_exit_hint {
+                                            egui::Color32::from_rgb(90, 250, 130)
+                                        } else {
+                                            egui::Color32::from_rgb(220, 225, 235)
+                                        }),
+                                );
+                                if ui.add(hint_btn).clicked() {
+                                    app_state.maze.show_exit_hint = !app_state.maze.show_exit_hint;
+                                }
                                 ui.horizontal_wrapped(|ui| {
                                     if ui
                                         .button("🎲 Genera Nuovo Labirinto Qui")
@@ -2673,8 +3189,11 @@ fn main() {
                                                 start_pos.1 + ch.default_offset.1,
                                             );
                                             ch.blocked_by_obstacle = false;
+                                            ch.ariadne_trail = vec![ch.world_pos];
                                         }
+                                        app_state.pebbles.clear();
                                         app_state.origin_pos = start_pos;
+                                        app_state.origin_is_set = true;
                                         app_state.maze.generate(start_pos, new_seed);
                                     }
 
@@ -2700,8 +3219,10 @@ fn main() {
                                             start_pos.1 + ch.default_offset.1,
                                         );
                                         ch.blocked_by_obstacle = false;
+                                        ch.ariadne_trail = vec![ch.world_pos];
                                     }
                                     app_state.origin_pos = start_pos;
+                                    app_state.origin_is_set = true;
                                 }
                             }) {
                                 app_state.maze_win.pos = [
@@ -2787,9 +3308,10 @@ fn main() {
                                     let scroll_y =
                                         ctx.input(|i| i.smooth_scroll_delta.y);
                                     if scroll_y.abs() > 0.01 {
+                                        let zoom_factor = (app_state.cam_dist * 0.10).max(0.35);
                                         app_state.cam_dist = (app_state.cam_dist
-                                            - scroll_y * 0.012)
-                                            .clamp(0.7, 30.0);
+                                            - scroll_y * 0.015 * zoom_factor)
+                                            .clamp(0.7, 150.0);
                                     }
                                 }
                             }) {
@@ -2818,7 +3340,7 @@ fn main() {
                         let vp_w = gpu_viewport.width as f32;
                         let vp_h = gpu_viewport.height.max(1) as f32;
                         let aspect = vp_w / vp_h;
-                        let proj = Mat4::perspective_rh(42.0_f32.to_radians(), aspect, 0.05, 80.0);
+                        let proj = Mat4::perspective_rh(42.0_f32.to_radians(), aspect, 0.05, 450.0);
                         let cam_target = Vec3::from_array(app_state.cam_pan_offset);
                         let cam_pos = cam_target
                             + Vec3::new(
