@@ -762,7 +762,7 @@ impl HedgeMaze {
         // TRACCIA SUGGERITA VERSO L'USCITA (se il pulsante/toggle `show_exit_hint` è attivo!)
         if self.show_exit_hint {
             let hint_pts = self.compute_shortest_path_to_exit(ref_world_pos);
-            let hint_col = [0.30, 0.98, 0.45, 1.0]; // Verde smeraldo brillante
+            let hint_col = [1.0, 0.92, 0.15, 1.0]; // Giallo brillante
             let y_hint = 0.065_f32;
             for pair in hint_pts.windows(2) {
                 let x0 = (pair[0].0 - ref_world_pos.0) as f32;

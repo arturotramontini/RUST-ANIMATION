@@ -116,6 +116,10 @@ pub struct AppState {
     pub show_ariadne_threads: bool,
     #[serde(default = "default_true")]
     pub show_pebbles: bool,
+    /// Flag ON/OFF per visualizzare una freccia di servizio poco davanti al personaggio
+    /// che indica la direzione di movimento (molto utile quando il personaggio è piccolo/zoom-out)
+    #[serde(default = "default_true")]
+    pub show_direction_arrow: bool,
 
     // Stato globale della scena e opzioni di rendering
     pub characters: Vec<CharacterState>,
@@ -170,6 +174,7 @@ impl Default for AppState {
             pebbles: Vec::new(),
             show_ariadne_threads: true,
             show_pebbles: true,
+            show_direction_arrow: true,
             characters: vec![
                 CharacterState {
                     name: "Uomo".to_string(),
@@ -1604,6 +1609,89 @@ fn append_ariadne_threads_and_pebbles(
             });
         }
     }
+
+    // 3. Freccia di servizio poco davanti al personaggio per indicare la direzione del movimento
+    //    (indipendente dallo scheletro del personaggio e ben visibile anche quando il personaggio è piccolo!)
+    if app_state.show_direction_arrow {
+        for (idx, ch) in app_state.characters.iter().enumerate() {
+            if !ch.visible {
+                continue;
+            }
+            let is_controlled = match app_state.active_target {
+                ControlTarget::All => true,
+                ControlTarget::Character(active_idx) => {
+                    app_state.move_all_together || idx == active_idx
+                }
+            };
+            if !is_controlled {
+                continue;
+            }
+
+            let cx = (ch.world_pos.0 - ref_world_pos.0) as f32;
+            let cz = (ch.world_pos.1 - ref_world_pos.1) as f32;
+            if (cx as f64).abs() > cull_radius || (cz as f64).abs() > cull_radius {
+                continue;
+            }
+
+            // Direzione di marcia sul piano XZ (+X = Est = sin(yaw), +Z = Nord = cos(yaw))
+            let (sin_y, cos_y) = ch.heading_yaw.sin_cos();
+            let fwd_x = sin_y;
+            let fwd_z = cos_y;
+            // Vettore laterale destro per le alette della punta della freccia
+            let right_x = cos_y;
+            let right_z = -sin_y;
+
+            // La freccia ha una dimensione minima fissa generosa sul terreno (così anche con personaggio piccolo
+            // o zoom-out molto ampio si vede benissimo da che parte punta!)
+            let s_vis = ch.scale.max(0.85);
+            let y_arrow = 0.045_f32;
+            let start_dist = 0.24 * s_vis; // Poco davanti ai piedi del personaggio
+            let shaft_len = 0.52 * s_vis;  // Lunghezza asta della freccia
+            let head_back = 0.20 * s_vis;  // Rientro delle due alette della punta
+            let head_wing = 0.16 * s_vis;  // Semi-apertura laterale della punta
+
+            let base_x = cx + fwd_x * start_dist;
+            let base_z = cz + fwd_z * start_dist;
+            let tip_x = cx + fwd_x * (start_dist + shaft_len);
+            let tip_z = cz + fwd_z * (start_dist + shaft_len);
+
+            let wing_base_x = tip_x - fwd_x * head_back;
+            let wing_base_z = tip_z - fwd_z * head_back;
+            let wing_l_x = wing_base_x - right_x * head_wing;
+            let wing_l_z = wing_base_z - right_z * head_wing;
+            let wing_r_x = wing_base_x + right_x * head_wing;
+            let wing_r_z = wing_base_z + right_z * head_wing;
+
+            let arrow_col = ch.ariadne_color();
+            let shaft_thick = 0.010;
+            let wing_thick = 0.011;
+
+            // Asta principale della freccia
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [base_x, y_arrow, base_z, 0.014],
+                end_and_thickness: [tip_x, y_arrow, tip_z, shaft_thick],
+                color: arrow_col,
+            });
+            // Aletta sinistra della punta
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [tip_x, y_arrow, tip_z, 0.016],
+                end_and_thickness: [wing_l_x, y_arrow, wing_l_z, wing_thick],
+                color: arrow_col,
+            });
+            // Aletta destra della punta
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [tip_x, y_arrow, tip_z, 0.016],
+                end_and_thickness: [wing_r_x, y_arrow, wing_r_z, wing_thick],
+                color: arrow_col,
+            });
+            // Traversina di chiusura della punta (rende il triangolo della freccia ancora più leggibile dall'alto)
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [wing_l_x, y_arrow, wing_l_z, 0.012],
+                end_and_thickness: [wing_r_x, y_arrow, wing_r_z, shaft_thick * 0.85],
+                color: arrow_col,
+            });
+        }
+    }
 }
 
 /// Disegna la griglia del terreno CENTRATA SULL'ORIGINE (`origin_pos`) ed estesa a coprire la finestra GPU
@@ -2368,9 +2456,17 @@ fn main() {
                                     arrow_down_held = is_pressed;
                                 }
                                 KeyCode::ArrowLeft => {
+                                    // Solo alla transizione di pressione (non ripetizione continua): scatto di +45° (FRAC_PI_4)
+                                    if is_pressed && !arrow_left_held && !event.repeat {
+                                        app_state.rotate_target_heading(std::f32::consts::FRAC_PI_4);
+                                    }
                                     arrow_left_held = is_pressed;
                                 }
                                 KeyCode::ArrowRight => {
+                                    // Solo alla transizione di pressione (non ripetizione continua): scatto di -45° (-FRAC_PI_4)
+                                    if is_pressed && !arrow_right_held && !event.repeat {
+                                        app_state.rotate_target_heading(-std::f32::consts::FRAC_PI_4);
+                                    }
                                     arrow_right_held = is_pressed;
                                 }
                                 _ => {}
@@ -2515,21 +2611,8 @@ fn main() {
                         let dt = (raw_dt as f32).min(0.1);
                         last_frame = prep_start;
 
-                        // 1. Rotazione continua con Freccia SINISTRA e Freccia DESTRA (senso invertito)
-                        //    Funziona contemporaneamente a Freccia SU / Freccia GIÙ!
-                        let turn_speed_rad_per_sec = 2.2_f32;
-                        let mut turn_delta = 0.0_f32;
-                        if arrow_left_held {
-                            turn_delta += turn_speed_rad_per_sec * dt;
-                        }
-                        if arrow_right_held {
-                            turn_delta -= turn_speed_rad_per_sec * dt;
-                        }
-                        if turn_delta.abs() > 0.00001 {
-                            app_state.rotate_target_heading(turn_delta);
-                        }
-
                         // Il movimento parte/continua SOLO mentre si tiene premuto Freccia SU o Freccia GIÙ
+                        // (Freccia SINISTRA e Freccia DESTRA ruotano a scatti di 45° alla transizione di pressione)
                         app_state.paused = false;
                         let move_key_active = arrow_up_held || arrow_down_held;
                         anim_time += dt;
@@ -2997,6 +3080,10 @@ fn main() {
                                 );
                                 ui.horizontal_wrapped(|ui| {
                                     ui.checkbox(
+                                        &mut app_state.show_direction_arrow,
+                                        "🏹 Mostra Freccia Direzione",
+                                    );
+                                    ui.checkbox(
                                         &mut app_state.show_ariadne_threads,
                                         "Mostra Fili d'Arianna",
                                     );
@@ -3163,7 +3250,7 @@ fn main() {
                                     egui::RichText::new(hint_btn_text)
                                         .strong()
                                         .color(if app_state.maze.show_exit_hint {
-                                            egui::Color32::from_rgb(90, 250, 130)
+                                            egui::Color32::from_rgb(255, 235, 60)
                                         } else {
                                             egui::Color32::from_rgb(220, 225, 235)
                                         }),
