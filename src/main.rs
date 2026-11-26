@@ -248,7 +248,48 @@ impl Default for AppState {
     }
 }
 
+const FOV_Y_RAD: f32 = 42.0 * (std::f32::consts::PI / 180.0);
+/// Limite massimo di pitch della telecamera: 98° (~1.7104 rad), quindi arriva a 90° (perfetta perpendicolarità dall'alto) e anche un po' oltre!
+const MAX_CAM_PITCH_RAD: f32 = 1.7104;
+const MIN_CAM_PITCH_RAD: f32 = -1.20;
+
 impl AppState {
+    /// Limiti dinamici di zoom (`cam_dist`) calcolati in base alla finestra GPU e alle dimensioni del labirinto:
+    /// - `min_dist` (zoom verso il particolare interno): si ferma quando i 2,5 m di larghezza del percorso occupano 1/2 (50%) della finestra GPU!
+    /// - `max_dist` (zoom-out): permette di vedere un'area pari ad almeno 1,2 volte l'intero labirinto (anche quando il personaggio si trova su un bordo e la camera è centrata su di lui)!
+    pub fn zoom_limits(&self, vp_w: u32, vp_h: u32) -> (f32, f32) {
+        let aspect = (vp_w.max(1) as f32 / vp_h.max(1) as f32).max(0.25);
+        let tan_half_fov_y = (FOV_Y_RAD * 0.5).tan(); // ~0.383864
+        let tan_half_fov_x = tan_half_fov_y * aspect;
+
+        // 1. Zoom-in minimo: 2,5 metri = 1/2 della finestra GPU (quindi l'intera finestra GPU mostra 2 * 2,5m = 5,0 metri)
+        let half_window_span_m = CORRIDOR_WIDTH_M as f32; // 2.5 m = 1/2 finestra
+        let min_dist_y = half_window_span_m / tan_half_fov_y;
+        let min_dist_x = half_window_span_m / tan_half_fov_x;
+        let min_dist = min_dist_x.min(min_dist_y);
+
+        // 2. Zoom-out massimo: area inquadrata >= 1,2 volte l'intero labirinto.
+        //    Poiché la camera è centrata sul personaggio (che parte sul bordo Sud e può trovarsi a distanza L dal bordo opposto),
+        //    calcoliamo l'estensione necessaria a includere l'intero rettangolo del labirinto moltiplicato per 1,2x!
+        let ref_pos = self.reference_world_pos();
+        let maze_w = (self.maze.actual_width_ew_m as f32).max(10.0);
+        let maze_l = (self.maze.actual_length_ns_m as f32).max(10.0);
+        let maze_cx = (self.maze.origin_sw_pos.0 + self.maze.actual_width_ew_m * 0.5) as f32;
+        let maze_cz = (self.maze.origin_sw_pos.1 + self.maze.actual_length_ns_m * 0.5) as f32;
+        let offset_x = (ref_pos.0 as f32 - maze_cx).abs();
+        let offset_z = (ref_pos.1 as f32 - maze_cz).abs();
+
+        // Semi-ampiezza richiesta (dal centro visuale al bordo più lontano del labirinto) * 1.2
+        let req_half_w = (maze_w * 0.5 + offset_x) * 1.25;
+        let req_half_l = (maze_l * 0.5 + offset_z) * 1.25;
+        let req_half_span = req_half_w.max(req_half_l).max(maze_w.max(maze_l) * 1.2);
+
+        let max_dist_y = req_half_span / tan_half_fov_y;
+        let max_dist_x = req_half_span / tan_half_fov_x;
+        let max_dist = max_dist_x.max(max_dist_y).max(min_dist + 5.0);
+
+        (min_dist, max_dist)
+    }
     pub fn load_or_default() -> Self {
         let path = Path::new(STATE_FILE_PATH);
         if path.exists() {
@@ -717,10 +758,10 @@ fn compute_origin_ground_half_cells(
         .abs()
         .max((ref_world_pos.1 - origin_pos.1).abs());
     let pan_reach = (cam_pan_offset[0].abs().max(cam_pan_offset[2].abs())) as f64;
-    let needed_extent_m = (dist_from_origin + pan_reach + view_radius_m).clamp(25.0, 400.0);
+    let needed_extent_m = (dist_from_origin + pan_reach + view_radius_m).clamp(25.0, 900.0);
     // Arrotondiamo a multipli di 4 celle (1.0 metro)
     let cells = ((needed_extent_m / 0.25).ceil() as i32 + 3) & !3;
-    cells.clamp(100, 1600)
+    cells.clamp(100, 3600)
 }
 
 /// Costruisce i 6 vertici (2 triangoli) del tappeto erboso CENTRATO SULL'ORIGINE (`origin_pos`)
@@ -1312,6 +1353,135 @@ fn append_hud_compass_with_distances(
         dist_font_px,
         if west_m > 0.05 { active_col } else { zero_col },
         pill_bg,
+        out,
+    );
+}
+
+/// Disegna nell'overlay GPU (in alto a sinistra dentro la finestra GPU 3D) l'indicatore/aiuto direzione uscita:
+/// - Rettangolino AZZURRO se la direzione presa può portare a un'uscita
+/// - Rettangolino ROSSO se la direzione presa porta a un vicolo cieco / ostacolo
+/// - Distanza in metri per arrivare all'uscita
+fn append_hud_direction_exit_aid(
+    atlas: &CourierFontAtlas,
+    screen_w: f32,
+    screen_h: f32,
+    scale_factor: f32,
+    can_reach_exit: bool,
+    dist_to_exit_m: f64,
+    out: &mut Vec<HudVertex>,
+) {
+    if screen_w <= 1.0 || screen_h <= 1.0 {
+        return;
+    }
+
+    let to_ndc = |px_x: f32, px_y_from_bottom: f32| -> [f32; 2] {
+        [
+            (px_x / screen_w) * 2.0 - 1.0,
+            (px_y_from_bottom / screen_h) * 2.0 - 1.0,
+        ]
+    };
+    let solid_uv = [-1.0, -1.0];
+    let mut push_rect = |x0: f32, y0: f32, x1: f32, y1: f32, col: [f32; 4]| {
+        let p00 = to_ndc(x0, y0);
+        let p10 = to_ndc(x1, y0);
+        let p11 = to_ndc(x1, y1);
+        let p01 = to_ndc(x0, y1);
+        out.extend_from_slice(&[
+            HudVertex {
+                pos_ndc: p00,
+                uv: solid_uv,
+                color: col,
+            },
+            HudVertex {
+                pos_ndc: p10,
+                uv: solid_uv,
+                color: col,
+            },
+            HudVertex {
+                pos_ndc: p11,
+                uv: solid_uv,
+                color: col,
+            },
+            HudVertex {
+                pos_ndc: p00,
+                uv: solid_uv,
+                color: col,
+            },
+            HudVertex {
+                pos_ndc: p11,
+                uv: solid_uv,
+                color: col,
+            },
+            HudVertex {
+                pos_ndc: p01,
+                uv: solid_uv,
+                color: col,
+            },
+        ]);
+    };
+
+    let font_px = 18.5 * scale_factor;
+    let status_word = if can_reach_exit {
+        "USCITA POSSIBILE"
+    } else {
+        "VICOLO CIECO / BLOCCO"
+    };
+    let label = format!(
+        " {} | Dist. Uscita: {:.1}m",
+        status_word, dist_to_exit_m
+    );
+    let text_w = atlas.measure_text_width(&label, font_px);
+
+    let margin_left = 18.0 * scale_factor;
+    let margin_top = 20.0 * scale_factor;
+    let rect_size = 24.0 * scale_factor;
+    let panel_h = 36.0 * scale_factor;
+    let y_top = screen_h - margin_top;
+    let y_bot = y_top - panel_h;
+    let x_left = margin_left;
+    let x_right = x_left + rect_size + 16.0 * scale_factor + text_w + 14.0 * scale_factor;
+
+    // Sfondo scuro semitrasparente del pannellino
+    push_rect(x_left, y_bot, x_right, y_top, [0.05, 0.06, 0.08, 0.82]);
+
+    // Rettangolino segnalatore: AZZURRO se la direzione porta a un'uscita, ROSSO altrimenti!
+    let indicator_col = if can_reach_exit {
+        [0.18, 0.78, 0.98, 1.0] // Azzurro brillante
+    } else {
+        [0.96, 0.22, 0.22, 1.0] // Rosso vivo
+    };
+    let pad = 6.0 * scale_factor;
+    let rx0 = x_left + pad;
+    let ry0 = y_bot + pad;
+    let rx1 = rx0 + rect_size;
+    let ry1 = y_top - pad;
+
+    // Bordo chiaro sottile intorno al rettangolino + riempimento azzurro/rosso
+    let b = 1.5 * scale_factor;
+    push_rect(
+        rx0 - b,
+        ry0 - b,
+        rx1 + b,
+        ry1 + b,
+        [0.92, 0.94, 0.98, 0.95],
+    );
+    push_rect(rx0, ry0, rx1, ry1, indicator_col);
+
+    // Testo stato + distanza all'uscita
+    let text_col = if can_reach_exit {
+        [0.65, 0.92, 1.0, 1.0]
+    } else {
+        [1.0, 0.70, 0.70, 1.0]
+    };
+    atlas.append_text(
+        &label,
+        screen_w,
+        screen_h,
+        rx1 + 8.0 * scale_factor,
+        y_bot + 6.0 * scale_factor,
+        font_px,
+        text_col,
+        None,
         out,
     );
 }
@@ -2429,8 +2599,10 @@ fn main() {
                             MouseScrollDelta::LineDelta(_, y) => y * 0.55,
                             MouseScrollDelta::PixelDelta(pos) => pos.y as f32 * 0.012,
                         };
+                        let (min_d, max_d) =
+                            app_state.zoom_limits(gpu_viewport.width, gpu_viewport.height);
                         let zoom_step = scroll * (app_state.cam_dist * 0.12).max(0.35);
-                        app_state.cam_dist = (app_state.cam_dist - zoom_step).clamp(0.7, 150.0);
+                        app_state.cam_dist = (app_state.cam_dist - zoom_step).clamp(min_d, max_d);
                     }
                     WindowEvent::Focused(false) => {
                         arrow_up_held = false;
@@ -2561,14 +2733,18 @@ fn main() {
                                         app_state.cam_yaw += 0.10;
                                     }
                                     KeyCode::KeyW => {
+                                        let (min_d, max_d) = app_state
+                                            .zoom_limits(gpu_viewport.width, gpu_viewport.height);
                                         let step = (app_state.cam_dist * 0.08).max(0.30);
                                         app_state.cam_dist =
-                                            (app_state.cam_dist - step).clamp(0.7, 150.0);
+                                            (app_state.cam_dist - step).clamp(min_d, max_d);
                                     }
                                     KeyCode::KeyS => {
+                                        let (min_d, max_d) = app_state
+                                            .zoom_limits(gpu_viewport.width, gpu_viewport.height);
                                         let step = (app_state.cam_dist * 0.08).max(0.30);
                                         app_state.cam_dist =
-                                            (app_state.cam_dist + step).clamp(0.7, 150.0);
+                                            (app_state.cam_dist + step).clamp(min_d, max_d);
                                     }
                                     KeyCode::KeyQ => {
                                         app_state.rotate_target_heading(-0.10);
@@ -2695,6 +2871,22 @@ fn main() {
 
                         let ref_world_pos = app_state.reference_world_pos();
                         let ref_heading_yaw = app_state.reference_heading_yaw();
+                        // Applichiamo sempre i limiti di zoom dinamici:
+                        // - min_dist: quando 2.5m occupano 1/2 finestra GPU
+                        // - max_dist: almeno 1.2 volte l'intero labirinto
+                        let (min_zoom_dist, max_zoom_dist) =
+                            app_state.zoom_limits(gpu_viewport.width, gpu_viewport.height);
+                        app_state.cam_dist =
+                            app_state.cam_dist.clamp(min_zoom_dist, max_zoom_dist);
+                        app_state.cam_pitch = app_state
+                            .cam_pitch
+                            .clamp(MIN_CAM_PITCH_RAD, MAX_CAM_PITCH_RAD);
+
+                        // Valuta se la direzione presa può portare o meno a un'uscita + distanza all'uscita
+                        let (can_reach_exit, dist_to_exit_m) = app_state
+                            .maze
+                            .evaluate_direction_to_exit(ref_world_pos, ref_heading_yaw);
+
                         let ground_half_cells = compute_origin_ground_half_cells(
                             ref_world_pos,
                             app_state.origin_pos,
@@ -3258,6 +3450,44 @@ fn main() {
                                 if ui.add(hint_btn).clicked() {
                                     app_state.maze.show_exit_hint = !app_state.maze.show_exit_hint;
                                 }
+
+                                ui.checkbox(
+                                    &mut app_state.maze.show_direction_exit_aid,
+                                    "🧭 Aiuto Direzione Uscita (Azzurro/Rosso + Distanza)",
+                                );
+                                if app_state.maze.show_direction_exit_aid {
+                                    ui.horizontal(|ui| {
+                                        let rect_col = if can_reach_exit {
+                                            egui::Color32::from_rgb(45, 200, 250) // Azzurro
+                                        } else {
+                                            egui::Color32::from_rgb(245, 55, 55) // Rosso
+                                        };
+                                        let (rect, _) = ui.allocate_exact_size(
+                                            egui::vec2(18.0, 18.0),
+                                            egui::Sense::hover(),
+                                        );
+                                        ui.painter().rect_filled(rect, 3.0, rect_col);
+                                        ui.painter().rect_stroke(
+                                            rect,
+                                            3.0,
+                                            egui::Stroke::new(1.2_f32, egui::Color32::WHITE),
+                                            egui::StrokeKind::Outside,
+                                        );
+                                        let status_txt = if can_reach_exit {
+                                            "Direzione valida verso l'uscita"
+                                        } else {
+                                            "Vicolo cieco / ostacolo"
+                                        };
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "{} — Distanza: {:.1} m",
+                                                status_txt, dist_to_exit_m
+                                            ))
+                                            .strong()
+                                            .color(rect_col),
+                                        );
+                                    });
+                                }
                                 ui.horizontal_wrapped(|ui| {
                                     if ui
                                         .button("🎲 Genera Nuovo Labirinto Qui")
@@ -3365,8 +3595,9 @@ fn main() {
                                 if delta.x != 0.0 || delta.y != 0.0 {
                                     if vp_resp.dragged_by(egui::PointerButton::Primary) {
                                         app_state.cam_yaw -= delta.x * 0.008;
-                                        app_state.cam_pitch =
-                                            (app_state.cam_pitch + delta.y * 0.008).clamp(-1.2, 1.2);
+                                        app_state.cam_pitch = (app_state.cam_pitch
+                                            + delta.y * 0.008)
+                                            .clamp(MIN_CAM_PITCH_RAD, MAX_CAM_PITCH_RAD);
                                     }
                                     if vp_resp.dragged_by(egui::PointerButton::Secondary) {
                                         app_state.rotate_target_heading(delta.x * 0.008);
@@ -3378,7 +3609,14 @@ fn main() {
                                             app_state.cam_pitch.cos() * app_state.cam_yaw.cos(),
                                         )
                                         .normalize_or_zero();
-                                        let right = forward.cross(Vec3::Y).normalize_or_zero();
+                                        // Vettore up locale della telecamera che rimane continuo anche a pitch = 90° e oltre!
+                                        let cam_up = Vec3::new(
+                                            -app_state.cam_pitch.sin() * app_state.cam_yaw.sin(),
+                                            app_state.cam_pitch.cos(),
+                                            -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
+                                        )
+                                        .normalize_or_zero();
+                                        let right = forward.cross(cam_up).normalize_or_zero();
                                         let up = right.cross(forward).normalize_or_zero();
 
                                         let pan_speed = app_state.cam_dist * 0.0014;
@@ -3395,10 +3633,12 @@ fn main() {
                                     let scroll_y =
                                         ctx.input(|i| i.smooth_scroll_delta.y);
                                     if scroll_y.abs() > 0.01 {
+                                        let (min_d, max_d) = app_state
+                                            .zoom_limits(gpu_viewport.width, gpu_viewport.height);
                                         let zoom_factor = (app_state.cam_dist * 0.10).max(0.35);
                                         app_state.cam_dist = (app_state.cam_dist
                                             - scroll_y * 0.015 * zoom_factor)
-                                            .clamp(0.7, 150.0);
+                                            .clamp(min_d, max_d);
                                     }
                                 }
                             }) {
@@ -3427,7 +3667,10 @@ fn main() {
                         let vp_w = gpu_viewport.width as f32;
                         let vp_h = gpu_viewport.height.max(1) as f32;
                         let aspect = vp_w / vp_h;
-                        let proj = Mat4::perspective_rh(42.0_f32.to_radians(), aspect, 0.05, 450.0);
+                        let (_, max_zoom_far) =
+                            app_state.zoom_limits(gpu_viewport.width, gpu_viewport.height);
+                        let far_plane = (max_zoom_far * 3.0).max(600.0);
+                        let proj = Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.05, far_plane);
                         let cam_target = Vec3::from_array(app_state.cam_pan_offset);
                         let cam_pos = cam_target
                             + Vec3::new(
@@ -3439,7 +3682,15 @@ fn main() {
                                     * app_state.cam_pitch.cos()
                                     * app_state.cam_yaw.cos(),
                             );
-                        let view = Mat4::look_at_rh(cam_pos, cam_target, Vec3::Y);
+                        // Vettore UP sferico della telecamera: evita il gimbal-lock a 90° esatti (π/2)
+                        // permettendo una visione perfettamente perpendicolare dall'alto su tutto il labirinto (e anche un po' oltre i 90°!)
+                        let cam_up = Vec3::new(
+                            -app_state.cam_pitch.sin() * app_state.cam_yaw.sin(),
+                            app_state.cam_pitch.cos(),
+                            -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
+                        )
+                        .normalize_or_zero();
+                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up);
                         let view_proj = proj * view;
 
                         let cam_u = CameraUniform {
@@ -3448,8 +3699,9 @@ fn main() {
                         };
                         queue.write_buffer(&camera_buffer, 0, bytemuck::cast_slice(&[cam_u]));
 
-                        // 5. Costruisce l'HUD GPU: SOLO Bussola + 4 Distanze in basso a destra del viewport GPU
-                        //    (FPS e tempi sono ora nella finestra egui dedicata!)
+                        // 5. Costruisce l'HUD GPU:
+                        //    - Bussola + 4 Distanze in basso a destra del viewport GPU
+                        //    - (Opzionale) Rettangolino Azzurro/Rosso + Distanza all'uscita in alto a sinistra
                         let dx = ref_world_pos.0 - app_state.origin_pos.0;
                         let dz = ref_world_pos.1 - app_state.origin_pos.1;
                         let north_m = dz.max(0.0);
@@ -3471,6 +3723,17 @@ fn main() {
                             west_m,
                             &mut hud_vertices,
                         );
+                        if app_state.maze.show_direction_exit_aid {
+                            append_hud_direction_exit_aid(
+                                &courier_atlas,
+                                vp_w,
+                                vp_h,
+                                scale_factor,
+                                can_reach_exit,
+                                dist_to_exit_m,
+                                &mut hud_vertices,
+                            );
+                        }
 
                         if hud_vertices.len() > max_hud_vertices {
                             hud_vertices.truncate(max_hud_vertices);

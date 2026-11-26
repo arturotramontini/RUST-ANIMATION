@@ -41,6 +41,10 @@ pub struct HedgeMaze {
     /// Se mostrare la traccia luminosa suggerita verso l'uscita (pulsante ON/OFF per pigri :) )
     #[serde(default)]
     pub show_exit_hint: bool,
+    /// Se mostrare il semaforo/indicatore (rettangolino AZZURRO = la direzione presa può portare a un'uscita,
+    /// ROSSO = vicolo cieco / ostacolo) + la distanza residua lungo il percorso fino all'uscita
+    #[serde(default = "default_true_bool")]
+    pub show_direction_exit_aid: bool,
     /// Lato Est-Ovest richiesto dall'utente in metri
     pub requested_width_ew_m: f64,
     /// Lato Nord-Sud richiesto dall'utente in metri
@@ -92,6 +96,7 @@ impl Default for HedgeMaze {
             enabled: true,
             show_wall_outlines: true,
             show_exit_hint: false,
+            show_direction_exit_aid: true,
             requested_width_ew_m: 10.0,
             requested_length_ns_m: 10.0,
             cols: 3,
@@ -480,6 +485,160 @@ impl HedgeMaze {
         pts
     }
 
+    /// Valuta se la direzione di marcia attuale `heading_yaw` dalla posizione `from_world_pos`
+    /// può portare all'uscita del labirinto (senza dover tornare sui propri passi nella cella attuale)
+    /// e calcola la distanza in metri per arrivare all'uscita!
+    /// Restituisce `(può_portare_a_uscita, distanza_all_uscita_in_metri)`.
+    pub fn evaluate_direction_to_exit(
+        &self,
+        from_world_pos: (f64, f64),
+        heading_yaw: f32,
+    ) -> (bool, f64) {
+        if !self.enabled
+            || self.cols == 0
+            || self.rows == 0
+            || self.h_walls.len() != self.rows + 1
+            || self.v_walls.len() != self.rows
+        {
+            let dx = self.exit_pos.0 - from_world_pos.0;
+            let dz = self.exit_pos.1 - from_world_pos.1;
+            return (true, (dx * dx + dz * dz).sqrt());
+        }
+
+        let (cur_r, cur_c) = self.world_to_clamped_cell(from_world_pos.0, from_world_pos.1);
+        let exit_r = self.rows - 1;
+        let exit_c = self.cols / 2;
+
+        // 1. Calcola la distanza lungo il percorso più breve dalla posizione attuale all'uscita
+        let shortest_pts = self.compute_shortest_path_to_exit(from_world_pos);
+        let mut shortest_dist_m = 0.0_f64;
+        for pair in shortest_pts.windows(2) {
+            let dx = pair[1].0 - pair[0].0;
+            let dz = pair[1].1 - pair[0].1;
+            shortest_dist_m += (dx * dx + dz * dz).sqrt();
+        }
+
+        // Se siamo già nella cella di uscita (o fuori a Nord) e puntiamo verso Nord (+/- 65°), siamo già diretti all'uscita!
+        let (sin_y, cos_y) = (heading_yaw as f64).sin_cos();
+        if cur_r == exit_r && cur_c == exit_c && cos_y > 0.35 {
+            let dx = self.exit_pos.0 - from_world_pos.0;
+            let dz = (self.exit_pos.1 + CORRIDOR_WIDTH_M * 0.5) - from_world_pos.1;
+            return (true, (dx * dx + dz * dz).sqrt());
+        }
+
+        // Se proprio davanti (a 25 cm) c'è un muro di siepe che blocca il passaggio, la direzione attuale non è percorribile
+        let (_, blocked_immediately) = self.resolve_movement(
+            from_world_pos,
+            sin_y * 0.25,
+            cos_y * 0.25,
+            heading_yaw as f64,
+        );
+        if blocked_immediately {
+            return (false, shortest_dist_m);
+        }
+
+        // 2. Individuiamo quali delle 4 direzioni cardinali della cella `(cur_r, cur_c)` sono allineate
+        //    con la direzione `heading_yaw` (prodotto scalare >= cos(60°) = 0.5, così copre sia 0° sia 45°!)
+        let dirs: [(isize, isize, f64, f64, bool); 4] = [
+            // Nord (r + 1): dir = (0, +1)
+            (
+                1,
+                0,
+                0.0,
+                1.0,
+                cur_r + 1 < self.rows && !self.h_walls[cur_r + 1][cur_c],
+            ),
+            // Sud (r - 1): dir = (0, -1)
+            (
+                -1,
+                0,
+                0.0,
+                -1.0,
+                cur_r > 0 && !self.h_walls[cur_r][cur_c],
+            ),
+            // Est (c + 1): dir = (+1, 0)
+            (
+                0,
+                1,
+                1.0,
+                0.0,
+                cur_c + 1 < self.cols && !self.v_walls[cur_r][cur_c + 1],
+            ),
+            // Ovest (c - 1): dir = (-1, 0)
+            (
+                0,
+                -1,
+                -1.0,
+                0.0,
+                cur_c > 0 && !self.v_walls[cur_r][cur_c],
+            ),
+        ];
+
+        // Per ogni apertura allineata con `heading_yaw`, verifichiamo con una BFS che NON può ripassare
+        // dalla cella attuale `(cur_r, cur_c)` se esiste un cammino semplice fino a `(exit_r, exit_c)`!
+        // In questo modo:
+        // - se il ramo imboccato porta all'uscita (anche tramite uno dei 2-3 percorsi alternativi!), è AZZURRO (true)
+        // - se il ramo imboccato finisce in un vicolo cieco (o torna solo indietro), è ROSSO (false)!
+        let mut best_forward_steps: Option<usize> = None;
+
+        for &(dr, dc, dir_x, dir_z, is_open) in &dirs {
+            let dot = sin_y * dir_x + cos_y * dir_z;
+            if dot < 0.50 || !is_open {
+                continue;
+            }
+            let nr = (cur_r as isize + dr) as usize;
+            let nc = (cur_c as isize + dc) as usize;
+
+            // BFS da `(nr, nc)` a `(exit_r, exit_c)` vietando di tornare su `(cur_r, cur_c)`
+            let mut visited = vec![vec![false; self.cols]; self.rows];
+            visited[cur_r][cur_c] = true; // blocca il ritorno indietro attraverso la cella attuale
+            visited[nr][nc] = true;
+
+            let mut queue: VecDeque<(usize, usize, usize)> = VecDeque::new();
+            queue.push_back((nr, nc, 1));
+
+            while let Some((r, c, steps)) = queue.pop_front() {
+                if r == exit_r && c == exit_c {
+                    best_forward_steps = Some(
+                        best_forward_steps
+                            .map(|prev| prev.min(steps))
+                            .unwrap_or(steps),
+                    );
+                    break;
+                }
+                if r + 1 < self.rows && !self.h_walls[r + 1][c] && !visited[r + 1][c] {
+                    visited[r + 1][c] = true;
+                    queue.push_back((r + 1, c, steps + 1));
+                }
+                if r > 0 && !self.h_walls[r][c] && !visited[r - 1][c] {
+                    visited[r - 1][c] = true;
+                    queue.push_back((r - 1, c, steps + 1));
+                }
+                if c + 1 < self.cols && !self.v_walls[r][c + 1] && !visited[r][c + 1] {
+                    visited[r][c + 1] = true;
+                    queue.push_back((r, c + 1, steps + 1));
+                }
+                if c > 0 && !self.v_walls[r][c] && !visited[r][c - 1] {
+                    visited[r][c - 1] = true;
+                    queue.push_back((r, c - 1, steps + 1));
+                }
+            }
+        }
+
+        if let Some(steps) = best_forward_steps {
+            // Distanza stimata lungo il percorso valido imboccato
+            let cur_center = self.cell_center_world(cur_r, cur_c);
+            let dist_to_center = ((from_world_pos.0 - cur_center.0).powi(2)
+                + (from_world_pos.1 - cur_center.1).powi(2))
+            .sqrt();
+            let forward_dist_m =
+                (steps as f64) * CELL_PITCH_M + CORRIDOR_WIDTH_M * 0.5 - dist_to_center * 0.5;
+            (true, forward_dist_m.max(shortest_dist_m))
+        } else {
+            (false, shortest_dist_m)
+        }
+    }
+
     #[allow(dead_code)]
     /// Verifica se la posizione `(px, pz)` con raggio `radius` collide con almeno un muro di siepe
     pub fn check_collision(&self, px: f64, pz: f64, radius: f64) -> bool {
@@ -574,7 +733,7 @@ impl HedgeMaze {
             return;
         }
 
-        let cull_radius = 225.0_f64;
+        let cull_radius = 650.0_f64;
 
         let top_color = [0.16, 0.38, 0.17, 1.0];
         let side_color_a = [0.12, 0.30, 0.13, 1.0];
