@@ -139,6 +139,9 @@ pub struct AppState {
     pub cam_pitch: f32,
     pub cam_dist: f32,
     pub cam_pan_offset: [f32; 3],
+    /// Se true, mantiene il centro della visuale ancorato al centro del labirinto (attivato dal pulsante Vista Labirinto 95%)
+    #[serde(default)]
+    pub cam_centered_on_maze: bool,
 }
 
 fn default_maze_win() -> FloatingWinRect {
@@ -242,8 +245,9 @@ impl Default for AppState {
             origin_is_set: true,
             cam_yaw: 0.28,
             cam_pitch: 0.34,
-            cam_dist: 8.50,
+            cam_dist: 14.0,
             cam_pan_offset: [0.0, 0.52, 0.0],
+            cam_centered_on_maze: false,
         }
     }
 }
@@ -255,40 +259,81 @@ const MIN_CAM_PITCH_RAD: f32 = -1.20;
 
 impl AppState {
     /// Limiti dinamici di zoom (`cam_dist`) calcolati in base alla finestra GPU e alle dimensioni del labirinto:
-    /// - `min_dist` (zoom verso il particolare interno): si ferma quando i 2,5 m di larghezza del percorso occupano 1/2 (50%) della finestra GPU!
-    /// - `max_dist` (zoom-out): permette di vedere un'area pari ad almeno 1,2 volte l'intero labirinto (anche quando il personaggio si trova su un bordo e la camera è centrata su di lui)!
+    /// - `min_dist` (zoom-in limitato a 10 metri sulla finestra GPU): non scende sotto la distanza in cui la finestra GPU mostra 10 metri (evitando di finire contro la mesh grigia del personaggio!)
+    /// - `max_dist` (zoom-out): permette di vedere un'area pari ad almeno 1,2 volte l'intero labirinto!
     pub fn zoom_limits(&self, vp_w: u32, vp_h: u32) -> (f32, f32) {
         let aspect = (vp_w.max(1) as f32 / vp_h.max(1) as f32).max(0.25);
         let tan_half_fov_y = (FOV_Y_RAD * 0.5).tan(); // ~0.383864
         let tan_half_fov_x = tan_half_fov_y * aspect;
 
-        // 1. Zoom-in minimo: 2,5 metri = 1/2 della finestra GPU (quindi l'intera finestra GPU mostra 2 * 2,5m = 5,0 metri)
-        let half_window_span_m = CORRIDOR_WIDTH_M as f32; // 2.5 m = 1/2 finestra
+        // 1. Zoom-in minimo limitato a 10 metri sulla finestra GPU (semi-ampiezza = 5,0 metri)
+        let half_window_span_m = 5.0_f32; // 2 * 5.0m = 10.0 metri sulla finestra GPU
         let min_dist_y = half_window_span_m / tan_half_fov_y;
         let min_dist_x = half_window_span_m / tan_half_fov_x;
-        let min_dist = min_dist_x.min(min_dist_y);
+        let min_dist = min_dist_x.max(min_dist_y);
 
-        // 2. Zoom-out massimo: area inquadrata >= 1,2 volte l'intero labirinto.
-        //    Poiché la camera è centrata sul personaggio (che parte sul bordo Sud e può trovarsi a distanza L dal bordo opposto),
-        //    calcoliamo l'estensione necessaria a includere l'intero rettangolo del labirinto moltiplicato per 1,2x!
+        // 2. Zoom-out massimo: area inquadrata >= 1,2 volte l'intero labirinto
         let ref_pos = self.reference_world_pos();
         let maze_w = (self.maze.actual_width_ew_m as f32).max(10.0);
         let maze_l = (self.maze.actual_length_ns_m as f32).max(10.0);
         let maze_cx = (self.maze.origin_sw_pos.0 + self.maze.actual_width_ew_m * 0.5) as f32;
         let maze_cz = (self.maze.origin_sw_pos.1 + self.maze.actual_length_ns_m * 0.5) as f32;
-        let offset_x = (ref_pos.0 as f32 - maze_cx).abs();
-        let offset_z = (ref_pos.1 as f32 - maze_cz).abs();
+        let offset_x = if self.cam_centered_on_maze {
+            0.0
+        } else {
+            (ref_pos.0 as f32 - maze_cx).abs()
+        };
+        let offset_z = if self.cam_centered_on_maze {
+            0.0
+        } else {
+            (ref_pos.1 as f32 - maze_cz).abs()
+        };
 
-        // Semi-ampiezza richiesta (dal centro visuale al bordo più lontano del labirinto) * 1.2
         let req_half_w = (maze_w * 0.5 + offset_x) * 1.25;
         let req_half_l = (maze_l * 0.5 + offset_z) * 1.25;
         let req_half_span = req_half_w.max(req_half_l).max(maze_w.max(maze_l) * 1.2);
 
-        let max_dist_y = req_half_span / tan_half_fov_y;
-        let max_dist_x = req_half_span / tan_half_fov_x;
+        let max_dist_y = req_half_span / tan_half_fov_y + WALL_HEIGHT_M;
+        let max_dist_x = req_half_span / tan_half_fov_x + WALL_HEIGHT_M;
         let max_dist = max_dist_x.max(max_dist_y).max(min_dist + 5.0);
 
         (min_dist, max_dist)
+    }
+
+    /// Imposta la telecamera perfettamente perpendicolare dall'alto (90°, Nord con linea rossa in alto)
+    /// centrata sull'intero labirinto e con uno zoom che sfrutta il 95% della dimensione della finestra GPU!
+    pub fn set_top_down_fit_maze_95(&mut self, vp_w: u32, vp_h: u32) {
+        let aspect = (vp_w.max(1) as f32 / vp_h.max(1) as f32).max(0.25);
+        let tan_half_fov_y = (FOV_Y_RAD * 0.5).tan();
+        let tan_half_fov_x = tan_half_fov_y * aspect;
+
+        // Dimensioni del labirinto (includendo i ~0.35m della linea rossa a Nord)
+        let maze_w = (self.maze.actual_width_ew_m as f32).max(4.0);
+        let maze_l = (self.maze.actual_length_ns_m as f32 + 0.35).max(4.0);
+
+        // Con `cam_yaw = PI` e `cam_pitch = PI/2` (90° dall'alto):
+        // - Nord (+Z, linea rossa) è in ALTO nella finestra GPU (asse verticale Y dello schermo)
+        // - Larghezza Est-Ovest è sull'asse orizzontale X dello schermo
+        // Calcoliamo la distanza dalla sommità dei muri (`WALL_HEIGHT_M`) affinché il labirinto occupi il 95% (0.95)
+        let d_top_y = (maze_l * 0.5) / (0.95 * tan_half_fov_y);
+        let d_top_x = (maze_w * 0.5) / (0.95 * tan_half_fov_x);
+        let desired_dist = d_top_x.max(d_top_y) + WALL_HEIGHT_M;
+
+        self.cam_centered_on_maze = true;
+        self.cam_yaw = std::f32::consts::PI; // Nord in alto!
+        self.cam_pitch = std::f32::consts::FRAC_PI_2; // 90° esatti dall'alto!
+
+        let (min_d, max_d) = self.zoom_limits(vp_w, vp_h);
+        self.cam_dist = desired_dist.clamp(min_d, max_d);
+
+        let ref_pos = self.reference_world_pos();
+        let maze_cx = (self.maze.origin_sw_pos.0 + self.maze.actual_width_ew_m * 0.5) as f32;
+        let maze_cz = (self.maze.origin_sw_pos.1 + self.maze.actual_length_ns_m * 0.5) as f32;
+        self.cam_pan_offset = [
+            maze_cx - ref_pos.0 as f32,
+            0.0,
+            maze_cz - ref_pos.1 as f32,
+        ];
     }
     pub fn load_or_default() -> Self {
         let path = Path::new(STATE_FILE_PATH);
@@ -2231,7 +2276,7 @@ fn main() {
         mapped_at_creation: false,
     });
 
-    let max_solid_vertices = 65_536usize;
+    let max_solid_vertices = 262_144usize;
     let solid_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Solid Mesh Vertex Buffer"),
         size: (max_solid_vertices * std::mem::size_of::<SolidVertex>()) as u64,
@@ -2757,9 +2802,10 @@ fn main() {
                                         app_state.origin_is_set = true;
                                     }
                                     KeyCode::KeyR => {
+                                        app_state.cam_centered_on_maze = false;
                                         app_state.cam_yaw = 0.28;
                                         app_state.cam_pitch = 0.34;
-                                        app_state.cam_dist = 8.50;
+                                        app_state.cam_dist = 14.0;
                                         app_state.cam_pan_offset = [0.0, 0.52, 0.0];
                                     }
                                     _ => {}
@@ -2871,8 +2917,23 @@ fn main() {
 
                         let ref_world_pos = app_state.reference_world_pos();
                         let ref_heading_yaw = app_state.reference_heading_yaw();
+                        // Se la camera è stata ancorata al centro del labirinto (tramite il pulsante Vista 95%),
+                        // aggiorniamo `cam_pan_offset` così il labirinto resta fermo al centro della finestra GPU anche mentre cammini!
+                        if app_state.cam_centered_on_maze {
+                            let maze_cx = (app_state.maze.origin_sw_pos.0
+                                + app_state.maze.actual_width_ew_m * 0.5)
+                                as f32;
+                            let maze_cz = (app_state.maze.origin_sw_pos.1
+                                + app_state.maze.actual_length_ns_m * 0.5)
+                                as f32;
+                            app_state.cam_pan_offset = [
+                                maze_cx - ref_world_pos.0 as f32,
+                                0.0,
+                                maze_cz - ref_world_pos.1 as f32,
+                            ];
+                        }
                         // Applichiamo sempre i limiti di zoom dinamici:
-                        // - min_dist: quando 2.5m occupano 1/2 finestra GPU
+                        // - min_dist: limitato a 10 metri sulla finestra GPU
                         // - max_dist: almeno 1.2 volte l'intero labirinto
                         let (min_zoom_dist, max_zoom_dist) =
                             app_state.zoom_limits(gpu_viewport.width, gpu_viewport.height);
@@ -3258,9 +3319,10 @@ fn main() {
                                         }
                                     }
                                     if ui.button("🎥 Reset Camera [R]").clicked() {
+                                        app_state.cam_centered_on_maze = false;
                                         app_state.cam_yaw = 0.28;
                                         app_state.cam_pitch = 0.34;
-                                        app_state.cam_dist = 8.50;
+                                        app_state.cam_dist = 14.0;
                                         app_state.cam_pan_offset = [0.0, 0.52, 0.0];
                                     }
                                 });
@@ -3412,19 +3474,25 @@ fn main() {
                                 ui.add_space(4.0);
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "• Larghezza minima percorsi: {:.1} m (+ zone ampie)\n• Spessore muri siepe: {:.1} m | Altezza: {:.1} m",
+                                        "• Larghezza minima percorsi: {:.1} m (+ stanze grandi)\n• Spessore muri siepe: {:.1} m | Altezza: {:.1} m\n• Linea ROSSA sul lato Nord",
                                         CORRIDOR_WIDTH_M, WALL_THICKNESS_M, WALL_HEIGHT_M
                                     ))
                                     .small(),
                                 );
                                 ui.label(
                                     egui::RichText::new(format!(
-                                        "Celle: {} x {} ({:.1}m x {:.1}m) | Piazzette: {} | Percorsi uscita: ~{}",
+                                        "Celle: {}x{} ({:.1}x{:.1}m) | Stanze: {} (max {}) | Uscite: {} | Vie: ~{}",
                                         app_state.maze.cols,
                                         app_state.maze.rows,
                                         app_state.maze.actual_width_ew_m,
                                         app_state.maze.actual_length_ns_m,
                                         app_state.maze.open_zones_count,
+                                        if app_state.maze.largest_room_desc.is_empty() {
+                                            "-"
+                                        } else {
+                                            &app_state.maze.largest_room_desc
+                                        },
+                                        app_state.maze.effective_exits().len(),
                                         app_state.maze.distinct_routes_count
                                     ))
                                     .small()
@@ -3432,6 +3500,22 @@ fn main() {
                                 );
 
                                 ui.separator();
+                                // Pulsante Punto 1: Zoom dall'alto 90° su tutto il labirinto sfruttando il 95% della finestra GPU
+                                if ui
+                                    .button(
+                                        egui::RichText::new(
+                                            "🗺 Vista Tutto il Labirinto dall'Alto (95% Finestra GPU)",
+                                        )
+                                        .strong()
+                                        .color(egui::Color32::from_rgb(130, 220, 255)),
+                                    )
+                                    .clicked()
+                                {
+                                    app_state.set_top_down_fit_maze_95(
+                                        gpu_viewport.width,
+                                        gpu_viewport.height,
+                                    );
+                                }
                                 // Pulsante Toggle ON/OFF per suggerire la traccia di uscita
                                 let hint_btn_text = if app_state.maze.show_exit_hint {
                                     "💡 Suggerisci Traccia Uscita: ON (Attiva)"
@@ -3622,6 +3706,7 @@ fn main() {
                                         let pan_speed = app_state.cam_dist * 0.0014;
                                         let pan_delta =
                                             (-right * delta.x + up * delta.y) * pan_speed;
+                                        app_state.cam_centered_on_maze = false;
                                         app_state.cam_pan_offset[0] += pan_delta.x;
                                         app_state.cam_pan_offset[1] += pan_delta.y;
                                         app_state.cam_pan_offset[2] += pan_delta.z;
