@@ -73,6 +73,9 @@ pub struct CharacterState {
     /// Flag per raccogliere i sassolini dal sentiero quando ci passa sopra
     #[serde(default)]
     pub collect_pebbles: bool,
+    /// Percorso automatico (click-to-move) verso il punto cliccato col mouse
+    #[serde(skip)]
+    pub auto_path: VecDeque<(f64, f64)>,
 }
 
 fn default_true() -> bool {
@@ -142,6 +145,9 @@ pub struct AppState {
     /// Se true, mantiene il centro della visuale ancorato al centro del labirinto (attivato dal pulsante Vista Labirinto 95%)
     #[serde(default)]
     pub cam_centered_on_maze: bool,
+    /// Marcatore visivo sul terreno del punto cliccato col mouse (click-to-move)
+    #[serde(skip)]
+    pub click_move_marker: Option<(f64, f64)>,
 }
 
 fn default_maze_win() -> FloatingWinRect {
@@ -195,6 +201,7 @@ impl Default for AppState {
                     ariadne_enabled: true,
                     drop_pebbles: true,
                     collect_pebbles: false,
+                    auto_path: VecDeque::new(),
                 },
                 CharacterState {
                     name: "Donna".to_string(),
@@ -212,6 +219,7 @@ impl Default for AppState {
                     ariadne_enabled: true,
                     drop_pebbles: true,
                     collect_pebbles: false,
+                    auto_path: VecDeque::new(),
                 },
                 CharacterState {
                     name: "Cane".to_string(),
@@ -229,6 +237,7 @@ impl Default for AppState {
                     ariadne_enabled: true,
                     drop_pebbles: true,
                     collect_pebbles: false,
+                    auto_path: VecDeque::new(),
                 },
             ],
             active_target: ControlTarget::All,
@@ -248,6 +257,7 @@ impl Default for AppState {
             cam_dist: 14.0,
             cam_pan_offset: [0.0, 0.52, 0.0],
             cam_centered_on_maze: false,
+            click_move_marker: None,
         }
     }
 }
@@ -2842,6 +2852,7 @@ fn main() {
                         // 2. Avanzamento dei personaggi sul terreno + Controllo collisioni con i Muri di Siepe (Punto 3)
                         //    Usiamo un ingombro fisso da fermo (indipendente dallo scale) + scorrimento lungo i muri (wall-sliding)
                         if move_key_active {
+                            app_state.click_move_marker = None;
                             for idx in 0..app_state.characters.len() {
                                 let should_move = match app_state.active_target {
                                     ControlTarget::All => true,
@@ -2854,6 +2865,7 @@ fn main() {
                                     app_state.characters[idx].blocked_by_obstacle = false;
                                     continue;
                                 }
+                                app_state.characters[idx].auto_path.clear();
 
                                 let speed_mps =
                                     app_state.characters[idx].anim_mode.ground_speed_mps() as f64;
@@ -2905,13 +2917,91 @@ fn main() {
                                 }
                             }
                         } else {
-                            // Quando Freccia SU / GIÙ non sono premuti, i personaggi stanno fermi ma aggiornano la sonda ostacolo se ruotano
+                            // Cammino automatico verso il punto cliccato col mouse (click-to-move)
+                            let mut any_auto_walking = false;
                             for idx in 0..app_state.characters.len() {
-                                let yaw = app_state.characters[idx].heading_yaw as f64;
-                                let cur_pos = app_state.characters[idx].world_pos;
-                                let (_, blocked) =
-                                    app_state.maze.resolve_movement(cur_pos, 0.0, 0.0, yaw);
-                                app_state.characters[idx].blocked_by_obstacle = blocked;
+                                if !app_state.characters[idx].visible {
+                                    app_state.characters[idx].auto_path.clear();
+                                    app_state.characters[idx].blocked_by_obstacle = false;
+                                    continue;
+                                }
+                                if let Some(&target_wp) = app_state.characters[idx].auto_path.front() {
+                                    let cur_pos = app_state.characters[idx].world_pos;
+                                    let wx = target_wp.0 - cur_pos.0;
+                                    let wz = target_wp.1 - cur_pos.1;
+                                    let dist = (wx * wx + wz * wz).sqrt();
+
+                                    if dist < 0.12 {
+                                        app_state.characters[idx].auto_path.pop_front();
+                                        if !app_state.characters[idx].auto_path.is_empty() {
+                                            any_auto_walking = true;
+                                        }
+                                        app_state.characters[idx].blocked_by_obstacle = false;
+                                        continue;
+                                    }
+
+                                    any_auto_walking = true;
+                                    let yaw = wx.atan2(wz);
+                                    app_state.characters[idx].heading_yaw = yaw as f32;
+
+                                    let speed_mps =
+                                        app_state.characters[idx].anim_mode.ground_speed_mps() as f64;
+                                    let step_dist = (speed_mps * (dt as f64)).min(dist);
+                                    let dx = (wx / dist) * step_dist;
+                                    let dz = (wz / dist) * step_dist;
+
+                                    let (new_pos, blocked) =
+                                        app_state.maze.resolve_movement(cur_pos, dx, dz, yaw);
+                                    let moved_dist = ((new_pos.0 - cur_pos.0).powi(2)
+                                        + (new_pos.1 - cur_pos.1).powi(2))
+                                    .sqrt();
+
+                                    if blocked && moved_dist < 0.002 {
+                                        // Se bloccato lungo il percorso automatico, interrompe per evitare loop sul posto
+                                        app_state.characters[idx].auto_path.clear();
+                                        app_state.characters[idx].blocked_by_obstacle = true;
+                                    } else {
+                                        app_state.characters[idx].blocked_by_obstacle = false;
+                                        app_state.characters[idx].world_pos = new_pos;
+                                        app_state.characters[idx].update_ariadne_trail();
+
+                                        let collect = app_state.characters[idx].collect_pebbles;
+                                        let drop = app_state.characters[idx].drop_pebbles;
+                                        let kind = app_state.characters[idx].kind;
+
+                                        if collect {
+                                            let r2 = PEBBLE_PICKUP_RADIUS_M * PEBBLE_PICKUP_RADIUS_M;
+                                            app_state.pebbles.retain(|p| {
+                                                let pdx = p.pos.0 - new_pos.0;
+                                                let pdz = p.pos.1 - new_pos.1;
+                                                (pdx * pdx + pdz * pdz) > r2
+                                            });
+                                        } else if drop {
+                                            let min_d2 =
+                                                PEBBLE_MIN_SPACING_M * PEBBLE_MIN_SPACING_M;
+                                            let any_close = app_state.pebbles.iter().any(|p| {
+                                                let pdx = p.pos.0 - new_pos.0;
+                                                let pdz = p.pos.1 - new_pos.1;
+                                                (pdx * pdx + pdz * pdz) < min_d2
+                                            });
+                                            if !any_close {
+                                                app_state.pebbles.push(PathPebble {
+                                                    pos: new_pos,
+                                                    owner_kind: kind,
+                                                });
+                                            }
+                                        }
+                                    }
+                                } else {
+                                    let yaw = app_state.characters[idx].heading_yaw as f64;
+                                    let cur_pos = app_state.characters[idx].world_pos;
+                                    let (_, blocked) =
+                                        app_state.maze.resolve_movement(cur_pos, 0.0, 0.0, yaw);
+                                    app_state.characters[idx].blocked_by_obstacle = blocked;
+                                }
+                            }
+                            if !any_auto_walking {
+                                app_state.click_move_marker = None;
                             }
                         }
 
@@ -2976,6 +3066,33 @@ fn main() {
                             &mut solid_vertices,
                         );
 
+                        // Marcatore visivo della destinazione cliccata col mouse (click-to-move)
+                        if let Some((mx, mz)) = app_state.click_move_marker {
+                            let rx = (mx - ref_world_pos.0) as f32;
+                            let rz = (mz - ref_world_pos.1) as f32;
+                            let marker_col = [0.20, 0.85, 1.0, 1.0];
+                            instances.push(GpuSegmentInstance {
+                                start_and_radius: [rx, 0.04, rz, 0.035],
+                                end_and_thickness: [rx, 0.75, rz, 0.015],
+                                color: marker_col,
+                            });
+                            instances.push(GpuSegmentInstance {
+                                start_and_radius: [rx, 0.75, rz, 0.075],
+                                end_and_thickness: [rx, 0.75, rz, 0.0],
+                                color: marker_col,
+                            });
+                            instances.push(GpuSegmentInstance {
+                                start_and_radius: [rx - 0.28, 0.04, rz, 0.015],
+                                end_and_thickness: [rx + 0.28, 0.04, rz, 0.012],
+                                color: marker_col,
+                            });
+                            instances.push(GpuSegmentInstance {
+                                start_and_radius: [rx, 0.04, rz - 0.28, 0.015],
+                                end_and_thickness: [rx, 0.04, rz + 0.28, 0.012],
+                                color: marker_col,
+                            });
+                        }
+
                         // Aggiunge il Filo di Arianna individuale riavvolgibile e i Sassolini Segnalatori (Tappa 3)
                         append_ariadne_threads_and_pebbles(
                             &app_state,
@@ -3001,15 +3118,17 @@ fn main() {
                                         app_state.move_all_together || idx == active_idx
                                     }
                                 };
-                                // L'animazione di movimento (Walk/Run/Jump) è attiva SOLO mentre si tiene premuto Freccia SU o GIÙ
-                                // e il personaggio non è bloccato da un ostacolo! Altrimenti resta in posa di riposo (Idle).
-                                let effective_mode =
-                                    if move_key_active && is_active_mover && !ch.blocked_by_obstacle
-                                    {
-                                        ch.anim_mode
-                                    } else {
-                                        AnimMode::Idle
-                                    };
+                                // L'animazione di movimento (Walk/Run/Jump) è attiva mentre si tiene premuto Freccia SU/GIÙ
+                                // oppure mentre il personaggio sta seguendo un percorso click-to-move!
+                                let is_auto_walking = !ch.auto_path.is_empty();
+                                let effective_mode = if ((move_key_active && is_active_mover)
+                                    || is_auto_walking)
+                                    && !ch.blocked_by_obstacle
+                                {
+                                    ch.anim_mode
+                                } else {
+                                    AnimMode::Idle
+                                };
 
                                 animate_skeleton(
                                     skel,
@@ -3670,6 +3789,98 @@ fn main() {
                                     ),
                                     egui::Color32::WHITE,
                                 );
+
+                                // Gestione Click Sinistro sul labirinto (click-to-move):
+                                // spara un raggio sul piano Y=0 e fa muovere i personaggi controllati fino a quel punto
+                                // (o al punto raggiungibile più vicino se isolato/irraggiungibile)
+                                if vp_resp.clicked_by(egui::PointerButton::Primary) {
+                                    if let Some(click_pos) = vp_resp.interact_pointer_pos() {
+                                        let vp_w = gpu_viewport.width.max(1) as f32;
+                                        let vp_h = gpu_viewport.height.max(1) as f32;
+                                        let aspect = vp_w / vp_h;
+                                        let (_, max_zoom_far) = app_state
+                                            .zoom_limits(gpu_viewport.width, gpu_viewport.height);
+                                        let far_plane = (max_zoom_far * 3.0).max(600.0);
+                                        let proj =
+                                            Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.05, far_plane);
+                                        let cam_target = Vec3::from_array(app_state.cam_pan_offset);
+                                        let cam_pos = cam_target
+                                            + Vec3::new(
+                                                app_state.cam_dist
+                                                    * app_state.cam_pitch.cos()
+                                                    * app_state.cam_yaw.sin(),
+                                                app_state.cam_dist * app_state.cam_pitch.sin(),
+                                                app_state.cam_dist
+                                                    * app_state.cam_pitch.cos()
+                                                    * app_state.cam_yaw.cos(),
+                                            );
+                                        let cam_up = Vec3::new(
+                                            -app_state.cam_pitch.sin() * app_state.cam_yaw.sin(),
+                                            app_state.cam_pitch.cos(),
+                                            -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
+                                        )
+                                        .normalize_or_zero();
+                                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up);
+                                        let inv_vp = (proj * view).inverse();
+
+                                        let ndc_x = ((click_pos.x - rect.min.x)
+                                            / rect.width().max(1.0))
+                                            * 2.0
+                                            - 1.0;
+                                        let ndc_y = 1.0
+                                            - ((click_pos.y - rect.min.y)
+                                                / rect.height().max(1.0))
+                                                * 2.0;
+
+                                        let p_near = inv_vp.project_point3(Vec3::new(ndc_x, ndc_y, 0.0));
+                                        let p_far = inv_vp.project_point3(Vec3::new(ndc_x, ndc_y, 1.0));
+                                        let ray_dir = (p_far - p_near).normalize_or_zero();
+
+                                        if ray_dir.y.abs() > 1e-5 {
+                                            let t = -p_near.y / ray_dir.y;
+                                            if t > 0.0 {
+                                                let hit_rel = p_near + ray_dir * t;
+                                                let world_target = (
+                                                    ref_world_pos.0 + hit_rel.x as f64,
+                                                    ref_world_pos.1 + hit_rel.z as f64,
+                                                );
+
+                                                let mut marker_pos = None;
+                                                for idx in 0..app_state.characters.len() {
+                                                    let should_move = match app_state.active_target
+                                                    {
+                                                        ControlTarget::All => true,
+                                                        ControlTarget::Character(active_idx) => {
+                                                            app_state.move_all_together
+                                                                || idx == active_idx
+                                                        }
+                                                    };
+                                                    if !should_move
+                                                        || !app_state.characters[idx].visible
+                                                    {
+                                                        continue;
+                                                    }
+                                                    let cur_pos =
+                                                        app_state.characters[idx].world_pos;
+                                                    let (waypoints, _exact) = app_state
+                                                        .maze
+                                                        .compute_path_to_point(
+                                                            cur_pos,
+                                                            world_target,
+                                                        );
+                                                    if let Some(&last_wp) = waypoints.last() {
+                                                        if marker_pos.is_none() {
+                                                            marker_pos = Some(last_wp);
+                                                        }
+                                                    }
+                                                    app_state.characters[idx].auto_path =
+                                                        waypoints.into();
+                                                }
+                                                app_state.click_move_marker = marker_pos;
+                                            }
+                                        }
+                                    }
+                                }
 
                                 // Gestione Mouse Drag direttamente dentro la finestra GPU 3D:
                                 // - Tasto Sinistro: Orbita telecamera 3D

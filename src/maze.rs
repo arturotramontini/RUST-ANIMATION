@@ -846,6 +846,125 @@ impl HedgeMaze {
         pts
     }
 
+    /// Calcola con BFS il percorso fino al punto `to_world_pos` cliccato nel mondo,
+    /// oppure fino al punto raggiungibile più vicino se `to_world_pos` non è raggiungibile.
+    /// Restituisce `(waypoints, exact_reachable)`.
+    pub fn compute_path_to_point(
+        &self,
+        from_world_pos: (f64, f64),
+        to_world_pos: (f64, f64),
+    ) -> (Vec<(f64, f64)>, bool) {
+        if !self.enabled
+            || self.cols == 0
+            || self.rows == 0
+            || self.h_walls.len() != self.rows + 1
+            || self.v_walls.len() != self.rows
+        {
+            return (vec![to_world_pos], true);
+        }
+
+        let (start_r, start_c) = self.world_to_clamped_cell(from_world_pos.0, from_world_pos.1);
+        let (goal_r, goal_c) = self.world_to_clamped_cell(to_world_pos.0, to_world_pos.1);
+
+        let mut visited = vec![vec![false; self.cols]; self.rows];
+        let mut parent: Vec<Vec<Option<(usize, usize)>>> = vec![vec![None; self.cols]; self.rows];
+        let mut queue: VecDeque<(usize, usize)> = VecDeque::new();
+
+        visited[start_r][start_c] = true;
+        queue.push_back((start_r, start_c));
+
+        let mut best_cell = (start_r, start_c);
+        let center0 = self.cell_center_world(start_r, start_c);
+        let mut best_dist_sq =
+            (center0.0 - to_world_pos.0).powi(2) + (center0.1 - to_world_pos.1).powi(2);
+
+        let mut reached_goal = false;
+
+        while let Some((cr, cc)) = queue.pop_front() {
+            let c_pos = self.cell_center_world(cr, cc);
+            let d2 = (c_pos.0 - to_world_pos.0).powi(2) + (c_pos.1 - to_world_pos.1).powi(2);
+            if d2 < best_dist_sq {
+                best_dist_sq = d2;
+                best_cell = (cr, cc);
+            }
+
+            if cr == goal_r && cc == goal_c {
+                reached_goal = true;
+                break;
+            }
+
+            if cr + 1 < self.rows && !self.h_walls[cr + 1][cc] && !visited[cr + 1][cc] {
+                visited[cr + 1][cc] = true;
+                parent[cr + 1][cc] = Some((cr, cc));
+                queue.push_back((cr + 1, cc));
+            }
+            if cr > 0 && !self.h_walls[cr][cc] && !visited[cr - 1][cc] {
+                visited[cr - 1][cc] = true;
+                parent[cr - 1][cc] = Some((cr, cc));
+                queue.push_back((cr - 1, cc));
+            }
+            if cc + 1 < self.cols && !self.v_walls[cr][cc + 1] && !visited[cr][cc + 1] {
+                visited[cr][cc + 1] = true;
+                parent[cr][cc + 1] = Some((cr, cc));
+                queue.push_back((cr, cc + 1));
+            }
+            if cc > 0 && !self.v_walls[cr][cc] && !visited[cr][cc - 1] {
+                visited[cr][cc - 1] = true;
+                parent[cr][cc - 1] = Some((cr, cc));
+                queue.push_back((cr, cc - 1));
+            }
+        }
+
+        let target_cell = if reached_goal {
+            (goal_r, goal_c)
+        } else {
+            best_cell
+        };
+
+        let mut rev_cells = Vec::new();
+        let mut cur = Some(target_cell);
+        while let Some((r, c)) = cur {
+            rev_cells.push((r, c));
+            if r == start_r && c == start_c {
+                break;
+            }
+            cur = parent[r][c];
+        }
+        rev_cells.reverse();
+
+        let mut waypoints: Vec<(f64, f64)> = Vec::with_capacity(rev_cells.len() + 1);
+        for &(r, c) in rev_cells.iter().skip(1) {
+            waypoints.push(self.cell_center_world(r, c));
+        }
+
+        let min_x = self.origin_sw_pos.0;
+        let max_x = self.origin_sw_pos.0 + self.actual_width_ew_m;
+        let min_z = self.origin_sw_pos.1;
+        let max_z = self.origin_sw_pos.1 + self.actual_length_ns_m;
+        let clamped_goal = (
+            to_world_pos.0.clamp(min_x + 0.25, max_x - 0.25),
+            to_world_pos.1.clamp(min_z + 0.25, max_z - 0.25),
+        );
+
+        let exact_reachable = reached_goal
+            && !self.check_collision(
+                clamped_goal.0,
+                clamped_goal.1,
+                FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04,
+            );
+
+        if exact_reachable {
+            if !waypoints.is_empty() {
+                waypoints.pop();
+            }
+            waypoints.push(clamped_goal);
+        } else if waypoints.is_empty() {
+            waypoints.push(self.cell_center_world(target_cell.0, target_cell.1));
+        }
+
+        (waypoints, exact_reachable)
+    }
+
     /// Valuta se la direzione di marcia attuale `heading_yaw` dalla posizione `from_world_pos`
     /// può portare a una qualsiasi delle uscite del labirinto (senza dover tornare indietro dalla cella attuale)
     /// e calcola la distanza in metri per arrivare all'uscita!
