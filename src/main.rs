@@ -150,6 +150,15 @@ pub struct AppState {
     /// Marcatore visivo sul terreno del punto cliccato col mouse (click-to-move)
     #[serde(skip)]
     pub click_move_marker: Option<(f64, f64)>,
+    /// Nome file per salvataggio/caricamento rapido in `saves/<nome>.json`
+    #[serde(default = "default_save_name")]
+    pub save_name: String,
+    #[serde(skip)]
+    pub save_status_msg: Option<String>,
+}
+
+fn default_save_name() -> String {
+    "labirinto_1".to_string()
 }
 
 fn default_speed_multiplier() -> f32 {
@@ -265,6 +274,8 @@ impl Default for AppState {
             cam_pan_offset: [0.0, 0.52, 0.0],
             cam_centered_on_maze: false,
             click_move_marker: None,
+            save_name: default_save_name(),
+            save_status_msg: None,
         }
     }
 }
@@ -419,6 +430,47 @@ impl AppState {
             Err(e) => {
                 eprintln!(" Errore serializzazione JSON: {}", e);
             }
+        }
+    }
+
+    fn named_save_path(name: &str) -> String {
+        let clean = name.trim();
+        let base = if clean.is_empty() { "labirinto_1" } else { clean };
+        if base.ends_with(".json") {
+            format!("saves/{}", base)
+        } else {
+            format!("saves/{}.json", base)
+        }
+    }
+
+    pub fn save_to_named_file(&mut self) {
+        let path = Self::named_save_path(&self.save_name);
+        if let Err(e) = std::fs::create_dir_all("saves") {
+            self.save_status_msg = Some(format!("Errore cartella saves: {}", e));
+            return;
+        }
+        match serde_json::to_string_pretty(self) {
+            Ok(json) => match std::fs::write(&path, json) {
+                Ok(_) => self.save_status_msg = Some(format!("Salvato: {}", path)),
+                Err(e) => self.save_status_msg = Some(format!("Errore scrittura: {}", e)),
+            },
+            Err(e) => self.save_status_msg = Some(format!("Errore JSON: {}", e)),
+        }
+    }
+
+    pub fn load_from_named_file(&mut self) {
+        let path = Self::named_save_path(&self.save_name);
+        let cur_name = self.save_name.clone();
+        match std::fs::read_to_string(&path) {
+            Ok(json) => match serde_json::from_str::<AppState>(&json) {
+                Ok(mut loaded) => {
+                    loaded.save_name = cur_name;
+                    loaded.save_status_msg = Some(format!("Caricato: {}", path));
+                    *self = loaded;
+                }
+                Err(e) => self.save_status_msg = Some(format!("Errore JSON: {}", e)),
+            },
+            Err(e) => self.save_status_msg = Some(format!("Non trovato ({}): {}", path, e)),
         }
     }
 
@@ -3776,6 +3828,22 @@ fn main() {
                                         app_state.maze.build_standard_wall_ahead(pos, yaw);
                                     }
                                 });
+                                ui.horizontal(|ui| {
+                                    ui.label("File:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut app_state.save_name)
+                                            .desired_width(110.0),
+                                    );
+                                    if ui.button("💾 Salva").clicked() {
+                                        app_state.save_to_named_file();
+                                    }
+                                    if ui.button("📂 Carica").clicked() {
+                                        app_state.load_from_named_file();
+                                    }
+                                });
+                                if let Some(msg) = &app_state.save_status_msg {
+                                    ui.small(msg);
+                                }
                                 ui.checkbox(
                                     &mut app_state.maze.enabled,
                                     "Mostra Labirinto e Blocca Ostacoli",

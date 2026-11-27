@@ -1207,8 +1207,23 @@ impl HedgeMaze {
                 return false;
             }
             self.h_walls[er][ec] = true;
-            let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
-            let max_x = self.origin_sw_pos.0 + ((ec + 1) as f64) * CELL_PITCH_M;
+            let has_left_corner = (ec > 0 && self.h_walls[er][ec - 1])
+                || (er < self.v_walls.len() && ec < self.v_walls[er].len() && self.v_walls[er][ec])
+                || (er > 0 && ec < self.v_walls[er - 1].len() && self.v_walls[er - 1][ec]);
+            let has_right_corner = (ec + 1 < self.h_walls[er].len() && self.h_walls[er][ec + 1])
+                || (er < self.v_walls.len() && ec + 1 < self.v_walls[er].len() && self.v_walls[er][ec + 1])
+                || (er > 0 && ec + 1 < self.v_walls[er - 1].len() && self.v_walls[er - 1][ec + 1]);
+            let mut min_x = self.origin_sw_pos.0
+                + (ec as f64) * CELL_PITCH_M
+                + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
+            let mut max_x = self.origin_sw_pos.0
+                + ((ec + 1) as f64) * CELL_PITCH_M
+                + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
+            if (max_x - min_x) < 2.0 {
+                let cx = (min_x + max_x) * 0.5;
+                min_x = cx - 1.0;
+                max_x = cx + 1.0;
+            }
             let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
             let max_z = min_z + WALL_THICKNESS_M;
             let wall_id = self.walls.len() + 1;
@@ -1230,10 +1245,25 @@ impl HedgeMaze {
                 return false;
             }
             self.v_walls[er][ec] = true;
+            let has_bot_corner = (er > 0 && self.v_walls[er - 1][ec])
+                || (er < self.h_walls.len() && ec < self.h_walls[er].len() && self.h_walls[er][ec])
+                || (er < self.h_walls.len() && ec > 0 && self.h_walls[er][ec - 1]);
+            let has_top_corner = (er + 1 < self.v_walls.len() && self.v_walls[er + 1][ec])
+                || (er + 1 < self.h_walls.len() && ec < self.h_walls[er + 1].len() && self.h_walls[er + 1][ec])
+                || (er + 1 < self.h_walls.len() && ec > 0 && self.h_walls[er + 1][ec - 1]);
             let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
             let max_x = min_x + WALL_THICKNESS_M;
-            let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
-            let max_z = self.origin_sw_pos.1 + ((er + 1) as f64) * CELL_PITCH_M;
+            let mut min_z = self.origin_sw_pos.1
+                + (er as f64) * CELL_PITCH_M
+                + if has_bot_corner { WALL_THICKNESS_M } else { 0.0 };
+            let mut max_z = self.origin_sw_pos.1
+                + ((er + 1) as f64) * CELL_PITCH_M
+                + if has_top_corner { 0.0 } else { WALL_THICKNESS_M };
+            if (max_z - min_z) < 2.0 {
+                let cz = (min_z + max_z) * 0.5;
+                min_z = cz - 1.0;
+                max_z = cz + 1.0;
+            }
             let wall_id = self.walls.len() + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
