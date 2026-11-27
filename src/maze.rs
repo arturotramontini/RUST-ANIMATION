@@ -1039,9 +1039,6 @@ impl HedgeMaze {
             let z0 = origin_z + (r as f64) * CELL_PITCH_M;
             let z1 = z0 + WALL_THICKNESS_M;
             for c in 0..=cols {
-                if cleared_pillars[r][c] {
-                    continue;
-                }
                 let mut incident: Vec<(f32, WallMaterial)> = Vec::with_capacity(4);
                 if c > 0 {
                     if let Some(info) = h_wall_info[r][c - 1] {

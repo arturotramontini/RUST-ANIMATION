@@ -2688,6 +2688,7 @@ fn main() {
     let mut arrow_down_held = false;
     let mut arrow_left_held = false;
     let mut arrow_right_held = false;
+    let mut show_help_window = false;
 
     let mut instances: Vec<GpuSegmentInstance> = Vec::with_capacity(max_instances);
     let mut solid_vertices: Vec<SolidVertex> = Vec::with_capacity(max_solid_vertices);
@@ -2780,8 +2781,12 @@ fn main() {
                             if is_pressed && !egui_ctx.wants_keyboard_input() {
                                 match code {
                                     KeyCode::Escape => {
-                                        app_state.save_to_file();
-                                        elwt.exit();
+                                        if show_help_window {
+                                            show_help_window = false;
+                                        } else {
+                                            app_state.save_to_file();
+                                            elwt.exit();
+                                        }
                                     }
                                     // I tasti 1, 2, 3, 4 definiscono il tipo di movimento selezionato
                                     // ma NON lo fanno partire da soli (parte solo tenendo premuto Freccia SU o Freccia GIÙ;
@@ -2855,8 +2860,39 @@ fn main() {
                                         app_state.show_grass_tiles = !app_state.show_grass_tiles;
                                     }
                                     KeyCode::KeyH => {
-                                        app_state.render_opts.show_head_meridians =
-                                            !app_state.render_opts.show_head_meridians;
+                                        show_help_window = !show_help_window;
+                                    }
+                                    KeyCode::KeyC => {
+                                        let shift_held = egui_ctx.input(|i| i.modifiers.shift);
+                                        if shift_held {
+                                            app_state.cam_centered_on_maze = true;
+                                            app_state.cam_pitch = 1.50;
+                                            app_state.cam_yaw = 0.0;
+                                            let (_, max_d) = app_state.zoom_limits(
+                                                gpu_viewport.width,
+                                                gpu_viewport.height,
+                                            );
+                                            app_state.cam_dist = max_d * 0.75;
+                                            app_state.cam_pan_offset = [0.0, 0.0, 0.0];
+                                        } else {
+                                            app_state.cam_centered_on_maze = false;
+                                            let heading = match app_state.active_target {
+                                                ControlTarget::All => app_state
+                                                    .characters
+                                                    .first()
+                                                    .map(|c| c.heading_yaw)
+                                                    .unwrap_or(0.0),
+                                                ControlTarget::Character(idx) => app_state
+                                                    .characters
+                                                    .get(idx)
+                                                    .map(|c| c.heading_yaw)
+                                                    .unwrap_or(0.0),
+                                            };
+                                            app_state.cam_yaw = heading + std::f32::consts::PI;
+                                            app_state.cam_pitch = 0.28;
+                                            app_state.cam_dist = 6.5;
+                                            app_state.cam_pan_offset = [0.0, 0.85, 0.0];
+                                        }
                                     }
                                     KeyCode::Space | KeyCode::KeyF => {
                                         let ref_pos = app_state.reference_world_pos();
@@ -4174,6 +4210,29 @@ fn main() {
                                                         .size(15.0),
                                                 );
                                             });
+                                    });
+                            }
+
+                            if show_help_window {
+                                egui::Window::new("❓ Help — Comandi Rapidi")
+                                    .collapsible(false)
+                                    .resizable(false)
+                                    .anchor(egui::Align2::CENTER_CENTER, egui::vec2(0.0, 0.0))
+                                    .show(&egui_ctx, |ui| {
+                                        ui.label("• Frecce SU / GIÙ: avanza / inverti marcia");
+                                        ui.label("• Frecce SINISTRA / DESTRA: ruota a scatti di 45°");
+                                        ui.label("• 1..4: modalità animazione (Idle, Walk, Run, Jump)");
+                                        ui.label("• Spazio / F: apri porta o abbatti muro");
+                                        ui.label("• X: demolisci muro vicino (non porte)");
+                                        ui.label("• B: costruisci muro standard davanti");
+                                        ui.label("• C: vista personaggio | Shift+C: vista labirinto dall'alto");
+                                        ui.label("• W / S / A / D / Q / Z: zoom, pitch, yaw camera");
+                                        ui.label("• R: reset camera | P: pausa");
+                                        ui.label("• H: apri/chiudi questo Help | Esc: chiudi Help (o esci)");
+                                        ui.add_space(6.0);
+                                        if ui.button("Chiudi [Esc]").clicked() {
+                                            show_help_window = false;
+                                        }
                                     });
                             }
                         });
