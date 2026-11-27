@@ -1163,6 +1163,9 @@ impl HedgeMaze {
         let mut best_idx: Option<usize> = None;
         let mut best_d2 = max_d2;
         for (idx, w) in self.walls.iter().enumerate() {
+            if matches!(w.kind, WallKind::SlidingDoor { .. }) {
+                continue;
+            }
             let d2 = w.dist_sq_to_point(pos.0, pos.1);
             if d2 < best_d2 {
                 best_d2 = d2;
@@ -1207,8 +1210,8 @@ impl HedgeMaze {
                 return false;
             }
             self.h_walls[er][ec] = true;
-            let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
-            let max_x = min_x + CELL_PITCH_M + WALL_THICKNESS_M;
+            let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+            let max_x = self.origin_sw_pos.0 + ((ec + 1) as f64) * CELL_PITCH_M;
             let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
             let max_z = min_z + WALL_THICKNESS_M;
             let wall_id = self.walls.len() + 1;
@@ -1232,8 +1235,8 @@ impl HedgeMaze {
             self.v_walls[er][ec] = true;
             let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
             let max_x = min_x + WALL_THICKNESS_M;
-            let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
-            let max_z = min_z + CELL_PITCH_M + WALL_THICKNESS_M;
+            let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+            let max_z = self.origin_sw_pos.1 + ((er + 1) as f64) * CELL_PITCH_M;
             let wall_id = self.walls.len() + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
@@ -2166,19 +2169,28 @@ impl HedgeMaze {
                 continue;
             }
             let gold = [1.0, 0.84, 0.12, 1.0];
+            // Testa della chiave (sfera dorata più grande)
             out_segments.push(GpuSegmentInstance {
-                start_and_radius: [kx, 0.22, kz, 0.09],
-                end_and_thickness: [kx, 0.22, kz, 0.0],
+                start_and_radius: [kx - 0.22, 0.42, kz, 0.18],
+                end_and_thickness: [kx - 0.22, 0.42, kz, 0.0],
                 color: gold,
             });
+            // Stelo della chiave
             out_segments.push(GpuSegmentInstance {
-                start_and_radius: [kx - 0.16, 0.22, kz, 0.02],
-                end_and_thickness: [kx + 0.16, 0.22, kz, 0.02],
+                start_and_radius: [kx - 0.18, 0.42, kz, 0.045],
+                end_and_thickness: [kx + 0.34, 0.42, kz, 0.045],
                 color: gold,
             });
+            // Dente della chiave
             out_segments.push(GpuSegmentInstance {
-                start_and_radius: [kx, 0.02, kz, 0.015],
-                end_and_thickness: [kx, 0.65, kz, 0.008],
+                start_and_radius: [kx + 0.26, 0.42, kz, 0.035],
+                end_and_thickness: [kx + 0.26, 0.26, kz, 0.035],
+                color: gold,
+            });
+            // Fascio verticale dorato per individuarla facilmente anche dall'alto
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [kx, 0.02, kz, 0.03],
+                end_and_thickness: [kx, 1.45, kz, 0.015],
                 color: [1.0, 0.92, 0.45, 0.85],
             });
         }
@@ -2228,6 +2240,15 @@ impl HedgeMaze {
                     slide_vertical,
                     ..
                 } => {
+                    // Riduciamo lo spessore della porta (0.20m invece di 0.25m) per evitare sfarfallio nei muri
+                    let is_ew_door = (x1 - x0) >= (z1 - z0);
+                    if is_ew_door {
+                        z0 += 0.025;
+                        z1 -= 0.025;
+                    } else {
+                        x0 += 0.025;
+                        x1 -= 0.025;
+                    }
                     if locked {
                         // Porta scorrevole chiusa a chiave: metallo scuro + bordi dorati
                         top_color = [0.65, 0.48, 0.12, 1.0];

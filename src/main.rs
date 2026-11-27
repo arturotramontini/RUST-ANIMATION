@@ -2862,6 +2862,26 @@ fn main() {
                                         let ref_pos = app_state.reference_world_pos();
                                         let _ = app_state.maze.try_interact_near(ref_pos);
                                     }
+                                    KeyCode::KeyX => {
+                                        let ref_pos = app_state.reference_world_pos();
+                                        app_state.maze.demolish_nearest_wall(ref_pos);
+                                    }
+                                    KeyCode::KeyB => {
+                                        let ref_pos = app_state.reference_world_pos();
+                                        let yaw = match app_state.active_target {
+                                            ControlTarget::All => app_state
+                                                .characters
+                                                .first()
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                            ControlTarget::Character(idx) => app_state
+                                                .characters
+                                                .get(idx)
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                        };
+                                        app_state.maze.build_standard_wall_ahead(ref_pos, yaw);
+                                    }
                                     KeyCode::KeyA => {
                                         app_state.cam_yaw -= 0.10;
                                     }
@@ -3699,11 +3719,11 @@ fn main() {
                                     );
                                 });
                                 ui.horizontal(|ui| {
-                                    if ui.button("🔨 Demolisci Muro").clicked() {
+                                    if ui.button("🔨 Demolisci Muro [X]").clicked() {
                                         let pos = app_state.reference_world_pos();
                                         app_state.maze.demolish_nearest_wall(pos);
                                     }
-                                    if ui.button("🧱 Costruisci Muro").clicked() {
+                                    if ui.button("🧱 Costruisci Muro [B]").clicked() {
                                         let pos = app_state.reference_world_pos();
                                         let yaw = match app_state.active_target {
                                             ControlTarget::All => app_state
