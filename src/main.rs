@@ -21,8 +21,8 @@ use winit::{
     window::Window,
 };
 
-const TARGET_FPS: u32 = 25;
-const FRAME_DURATION: Duration = Duration::from_millis(1000 / TARGET_FPS as u64); // 40 ms (25 FPS)
+const TARGET_FPS: u32 = 20;
+const FRAME_DURATION: Duration = Duration::from_millis(1000 / TARGET_FPS as u64); // 50 ms (20 FPS)
 const ROLLING_WINDOW: usize = 25;
 const STATE_FILE_PATH: &str = "app_state.json";
 
@@ -128,6 +128,8 @@ pub struct AppState {
     pub characters: Vec<CharacterState>,
     pub active_target: ControlTarget,
     pub move_all_together: bool,
+    #[serde(default = "default_speed_multiplier")]
+    pub speed_multiplier: f32,
     pub paused: bool,
     pub show_grid: bool,
     pub show_grass_tiles: bool,
@@ -148,6 +150,10 @@ pub struct AppState {
     /// Marcatore visivo sul terreno del punto cliccato col mouse (click-to-move)
     #[serde(skip)]
     pub click_move_marker: Option<(f64, f64)>,
+}
+
+fn default_speed_multiplier() -> f32 {
+    1.0
 }
 
 fn default_maze_win() -> FloatingWinRect {
@@ -242,6 +248,7 @@ impl Default for AppState {
             ],
             active_target: ControlTarget::All,
             move_all_together: true,
+            speed_multiplier: 1.0,
             paused: false,
             show_grid: true,
             show_grass_tiles: true,
@@ -518,6 +525,26 @@ impl AppState {
                 }
             }
         }
+    }
+
+    /// Ruota il target forzando l'angolo al multiplo di 45° (FRAC_PI_4) successivo (dir > 0) o precedente (dir < 0)
+    pub fn rotate_target_heading_snap_45(&mut self, dir: i32) {
+        let cur = match self.active_target {
+            ControlTarget::All => self.characters.first().map(|c| c.heading_yaw).unwrap_or(0.0),
+            ControlTarget::Character(idx) => {
+                self.characters.get(idx).map(|c| c.heading_yaw).unwrap_or(0.0)
+            }
+        };
+        let step = std::f32::consts::FRAC_PI_4;
+        let idx = if dir >= 0 {
+            ((cur / step) + 0.001).floor() + 1.0
+        } else {
+            ((cur / step) - 0.001).ceil() - 1.0
+        };
+        let target = (idx * step).rem_euclid(std::f32::consts::TAU);
+        let delta = (target - cur + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU)
+            - std::f32::consts::PI;
+        self.rotate_target_heading(delta);
     }
 }
 
@@ -2058,7 +2085,7 @@ fn main() {
         adapter.get_info().name,
         adapter.get_info().backend
     );
-    println!(" Frame Rate : {} FPS fissi (budget 40.0 ms/frame)", TARGET_FPS);
+    println!(" Frame Rate : {} FPS fissi (budget 50.0 ms/frame)", TARGET_FPS);
     println!(" Stato JSON : '{}' (auto-caricato e auto-salvato all'uscita)", STATE_FILE_PATH);
     println!("=========================================================");
 
@@ -2286,7 +2313,7 @@ fn main() {
         mapped_at_creation: false,
     });
 
-    let max_solid_vertices = 262_144usize;
+    let max_solid_vertices = 524_288usize;
     let solid_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Solid Mesh Vertex Buffer"),
         size: (max_solid_vertices * std::mem::size_of::<SolidVertex>()) as u64,
@@ -2683,16 +2710,16 @@ fn main() {
                                     arrow_down_held = is_pressed;
                                 }
                                 KeyCode::ArrowLeft => {
-                                    // Solo alla transizione di pressione (non ripetizione continua): scatto di +45° (FRAC_PI_4)
+                                    // Solo alla transizione di pressione: forza l'angolo al multiplo di 45° successivo
                                     if is_pressed && !arrow_left_held && !event.repeat {
-                                        app_state.rotate_target_heading(std::f32::consts::FRAC_PI_4);
+                                        app_state.rotate_target_heading_snap_45(1);
                                     }
                                     arrow_left_held = is_pressed;
                                 }
                                 KeyCode::ArrowRight => {
-                                    // Solo alla transizione di pressione (non ripetizione continua): scatto di -45° (-FRAC_PI_4)
+                                    // Solo alla transizione di pressione: forza l'angolo al multiplo di 45° precedente
                                     if is_pressed && !arrow_right_held && !event.repeat {
-                                        app_state.rotate_target_heading(-std::f32::consts::FRAC_PI_4);
+                                        app_state.rotate_target_heading_snap_45(-1);
                                     }
                                     arrow_right_held = is_pressed;
                                 }
@@ -2780,7 +2807,10 @@ fn main() {
                                         app_state.render_opts.show_head_meridians =
                                             !app_state.render_opts.show_head_meridians;
                                     }
-                                    // Nota: il tasto Spazio non ha più alcuna funzione di stop/continua
+                                    KeyCode::Space | KeyCode::KeyF => {
+                                        let ref_pos = app_state.reference_world_pos();
+                                        let _ = app_state.maze.try_interact_near(ref_pos);
+                                    }
                                     KeyCode::KeyA => {
                                         app_state.cam_yaw -= 0.10;
                                     }
@@ -2849,7 +2879,15 @@ fn main() {
                         let move_key_active = arrow_up_held || arrow_down_held;
                         anim_time += dt;
 
-                        // 2. Avanzamento dei personaggi sul terreno + Controllo collisioni con i Muri di Siepe (Punto 3)
+                        // 2. Avanzamento dei personaggi sul terreno + Controllo collisioni con i Muri (Punto 3)
+                        //    Aggiorniamo anche la raccolta chiavi e l'animazione delle porte scorrevoli
+                        let char_positions: Vec<(f64, f64)> = app_state
+                            .characters
+                            .iter()
+                            .filter(|c| c.visible)
+                            .map(|c| c.world_pos)
+                            .collect();
+                        app_state.maze.update_doors_and_keys(dt, &char_positions);
                         //    Usiamo un ingombro fisso da fermo (indipendente dallo scale) + scorrimento lungo i muri (wall-sliding)
                         if move_key_active {
                             app_state.click_move_marker = None;
@@ -2868,7 +2906,8 @@ fn main() {
                                 app_state.characters[idx].auto_path.clear();
 
                                 let speed_mps =
-                                    app_state.characters[idx].anim_mode.ground_speed_mps() as f64;
+                                    app_state.characters[idx].anim_mode.ground_speed_mps() as f64
+                                        * (app_state.speed_multiplier as f64);
                                 let step_dist = speed_mps * (dt as f64);
                                 let yaw = app_state.characters[idx].heading_yaw as f64;
                                 let cur_pos = app_state.characters[idx].world_pos;
@@ -2945,7 +2984,9 @@ fn main() {
                                     app_state.characters[idx].heading_yaw = yaw as f32;
 
                                     let speed_mps =
-                                        app_state.characters[idx].anim_mode.ground_speed_mps() as f64;
+                                        app_state.characters[idx].anim_mode.ground_speed_mps()
+                                            as f64
+                                            * (app_state.speed_multiplier as f64);
                                     let step_dist = (speed_mps * (dt as f64)).min(dist);
                                     let dx = (wx / dist) * step_dist;
                                     let dz = (wz / dist) * step_dist;
@@ -3130,10 +3171,15 @@ fn main() {
                                     AnimMode::Idle
                                 };
 
+                                let char_anim_time = if effective_mode == AnimMode::Idle {
+                                    anim_time
+                                } else {
+                                    anim_time * app_state.speed_multiplier
+                                };
                                 animate_skeleton(
                                     skel,
                                     effective_mode,
-                                    anim_time,
+                                    char_anim_time,
                                     ch.phase_offset,
                                 );
                                 skel.append_gpu_geometry(
@@ -3239,9 +3285,9 @@ fn main() {
                                         );
                                         ui.end_row();
 
-                                        ui.label("Budget 25 FPS:");
+                                        ui.label("Budget 20 FPS:");
                                         ui.label(
-                                            egui::RichText::new("40.000 ms").monospace().weak(),
+                                            egui::RichText::new("50.000 ms").monospace().weak(),
                                         );
                                         ui.end_row();
 
@@ -3402,6 +3448,22 @@ fn main() {
                                             }
                                         }
                                     });
+
+                                ui.separator();
+                                ui.label(egui::RichText::new("Velocità Spostamento:").strong());
+                                ui.horizontal(|ui| {
+                                    ui.add(
+                                        egui::Slider::new(
+                                            &mut app_state.speed_multiplier,
+                                            0.25..=3.0,
+                                        )
+                                        .step_by(0.05)
+                                        .suffix("x"),
+                                    );
+                                    if ui.button("1.0x").clicked() {
+                                        app_state.speed_multiplier = 1.0;
+                                    }
+                                });
 
                                 ui.separator();
                                 ui.label(egui::RichText::new("Scala Personaggi:").strong());
@@ -3617,6 +3679,24 @@ fn main() {
                                     .small()
                                     .monospace(),
                                 );
+                                ui.horizontal(|ui| {
+                                    ui.label(
+                                        egui::RichText::new(format!(
+                                            "Stanze chiuse (tappeto rosso): {} | Chiavi dorate: {}",
+                                            app_state.maze.closed_rooms.len(),
+                                            app_state.maze.keys_collected
+                                        ))
+                                        .small()
+                                        .color(egui::Color32::from_rgb(255, 210, 110)),
+                                    );
+                                    if ui
+                                        .small_button("Apri/Abbatti (Spazio)")
+                                        .clicked()
+                                    {
+                                        let ref_pos = app_state.reference_world_pos();
+                                        let _ = app_state.maze.try_interact_near(ref_pos);
+                                    }
+                                });
 
                                 ui.separator();
                                 // Pulsante Punto 1: Zoom dall'alto 90° su tutto il labirinto sfruttando il 95% della finestra GPU
@@ -3802,7 +3882,7 @@ fn main() {
                                             .zoom_limits(gpu_viewport.width, gpu_viewport.height);
                                         let far_plane = (max_zoom_far * 3.0).max(600.0);
                                         let proj =
-                                            Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.05, far_plane);
+                                            Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.25, far_plane);
                                         let cam_target = Vec3::from_array(app_state.cam_pan_offset);
                                         let cam_pos = cam_target
                                             + Vec3::new(
@@ -3947,6 +4027,27 @@ fn main() {
                                     resp.response.rect.height(),
                                 ];
                             }
+
+                            if let Some(door_msg) = app_state
+                                .maze
+                                .nearby_door_prompt(app_state.reference_world_pos())
+                            {
+                                egui::Area::new(egui::Id::new("door_proximity_prompt"))
+                                    .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 18.0))
+                                    .interactable(false)
+                                    .show(&egui_ctx, |ui| {
+                                        egui::Frame::popup(ui.style())
+                                            .fill(egui::Color32::from_rgba_unmultiplied(20, 24, 34, 225))
+                                            .show(ui, |ui| {
+                                                ui.label(
+                                                    egui::RichText::new(door_msg)
+                                                        .color(egui::Color32::from_rgb(255, 220, 120))
+                                                        .strong()
+                                                        .size(15.0),
+                                                );
+                                            });
+                                    });
+                            }
                         });
 
                         egui_state.handle_platform_output(&window, full_output.platform_output);
@@ -3966,7 +4067,7 @@ fn main() {
                         let (_, max_zoom_far) =
                             app_state.zoom_limits(gpu_viewport.width, gpu_viewport.height);
                         let far_plane = (max_zoom_far * 3.0).max(600.0);
-                        let proj = Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.05, far_plane);
+                        let proj = Mat4::perspective_rh(FOV_Y_RAD, aspect, 0.25, far_plane);
                         let cam_target = Vec3::from_array(app_state.cam_pan_offset);
                         let cam_pos = cam_target
                             + Vec3::new(

@@ -111,6 +111,42 @@ pub struct WallPainting {
     pub face_mask: u8,
 }
 
+/// Tipo funzionale di un muro: solido normale, abbattibile oppure porta scorrevole
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
+pub enum WallKind {
+    #[default]
+    Solid,
+    Breakable {
+        broken: bool,
+    },
+    SlidingDoor {
+        locked: bool,
+        open_progress: f32, // 0.0 = chiusa, 1.0 = completamente aperta
+        target_open: bool,
+        slide_vertical: bool, // false = scorre orizzontalmente lungo il muro, true = scorre verso l'alto
+    },
+}
+
+/// Stanza chiusa (con muri abbattibili o porte scorrevoli) dotata di tappeto rosso sul pavimento
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct ClosedRoom {
+    pub r0: usize,
+    pub c0: usize,
+    pub rh: usize,
+    pub rw: usize,
+    pub min_x: f64,
+    pub max_x: f64,
+    pub min_z: f64,
+    pub max_z: f64,
+}
+
+/// Chiave dorata raccolta sul terreno del labirinto per aprire le porte scorrevoli chiuse a chiave
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct MazeKey {
+    pub pos: (f64, f64),
+    pub collected: bool,
+}
+
 /// Singolo blocco rettangolare (AABB 2D sul piano XZ + altezza variabile) di un muro del labirinto
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct HedgeWallBox {
@@ -125,11 +161,27 @@ pub struct HedgeWallBox {
     pub material: WallMaterial,
     #[serde(default)]
     pub painting: Option<WallPainting>,
+    #[serde(default)]
+    pub kind: WallKind,
+    /// Riferimento opzionale alla cella della griglia `(is_h, r, c)` per aggiornare il pathfinding quando si apre/abbatte
+    #[serde(default)]
+    pub grid_edge: Option<(bool, usize, usize)>,
 }
 
 impl HedgeWallBox {
-    /// Verifica se un punto `(px, pz)` con raggio `radius` collide con questo blocco di siepe
+    pub fn is_passable(&self) -> bool {
+        match self.kind {
+            WallKind::Solid => false,
+            WallKind::Breakable { broken } => broken,
+            WallKind::SlidingDoor { open_progress, .. } => open_progress >= 0.85,
+        }
+    }
+
+    /// Verifica se un punto `(px, pz)` con raggio `radius` collide con questo blocco di muro
     pub fn collides_circle(&self, px: f64, pz: f64, radius: f64) -> bool {
+        if self.is_passable() {
+            return false;
+        }
         let closest_x = px.clamp(self.min_x, self.max_x);
         let closest_z = pz.clamp(self.min_z, self.max_z);
         let dx = px - closest_x;
@@ -215,6 +267,15 @@ pub struct HedgeMaze {
     pub v_walls: Vec<Vec<bool>>,
     /// Lista dei blocchi AABB che compongono tutti i muri di siepe ortogonali
     pub walls: Vec<HedgeWallBox>,
+    /// Stanze chiuse con tappeto rosso (con muri abbattibili o porte scorrevoli)
+    #[serde(default)]
+    pub closed_rooms: Vec<ClosedRoom>,
+    /// Chiavi dorate posizionate nel labirinto
+    #[serde(default)]
+    pub keys: Vec<MazeKey>,
+    /// Numero di chiavi attualmente possedute dal giocatore
+    #[serde(default)]
+    pub keys_collected: usize,
 }
 
 fn default_one() -> usize {
@@ -249,6 +310,9 @@ impl Default for HedgeMaze {
             h_walls: Vec::new(),
             v_walls: Vec::new(),
             walls: Vec::new(),
+            closed_rooms: Vec::new(),
+            keys: Vec::new(),
+            keys_collected: 0,
         };
         m.generate((0.0, 0.0), 12345);
         m
@@ -382,6 +446,7 @@ impl HedgeMaze {
         self.open_zones_count = 0;
         let mut max_room_area = 0usize;
         let mut max_room_dims = (0usize, 0usize);
+        let mut created_rooms: Vec<(usize, usize, usize, usize)> = Vec::new();
 
         if cols >= 3 && rows >= 3 {
             let total_cells = cols * rows;
@@ -442,6 +507,7 @@ impl HedgeMaze {
                     max_room_area = rh * rw;
                     max_room_dims = (rw, rh);
                 }
+                created_rooms.push((r0, c0, rh, rw));
                 self.open_zones_count += 1;
             }
         }
@@ -558,6 +624,212 @@ impl HedgeMaze {
             self.distinct_routes_count = desired_routes.max(self.exits.len());
         }
 
+        // 4b. STANZE CHIUSE CASUALI (con tappeto rosso, muri abbattibili e/o porte scorrevoli con o senza chiave)
+        self.closed_rooms.clear();
+        self.keys.clear();
+        self.keys_collected = 0;
+        let mut h_special: Vec<Vec<Option<WallKind>>> = vec![vec![None; cols]; rows + 1];
+        let mut v_special: Vec<Vec<Option<WallKind>>> = vec![vec![None; cols + 1]; rows];
+
+        if cols >= 5 && rows >= 5 && !created_rooms.is_empty() {
+            let mut locked_doors_count = 0usize;
+            let max_closed_rooms = (created_rooms.len() / 2).clamp(1, 3);
+
+            for &(r0, c0, rh, rw) in &created_rooms {
+                if self.closed_rooms.len() >= max_closed_rooms {
+                    break;
+                }
+                // Evita di chiudere la cella iniziale o una cella di uscita
+                let contains_start =
+                    start_r >= r0 && start_r < r0 + rh && start_c >= c0 && start_c < c0 + rw;
+                let contains_exit = self.exits.iter().any(|e| {
+                    e.cell_r >= r0 && e.cell_r < r0 + rh && e.cell_c >= c0 && e.cell_c < c0 + rw
+                });
+                if contains_start || contains_exit || rng.next_usize(100) >= 55 {
+                    continue;
+                }
+
+                // Salviamo lo stato precedente del perimetro della stanza nel caso servisse fare rollback
+                let mut saved_edges: Vec<(bool, usize, usize, bool)> = Vec::new();
+                for c in c0..(c0 + rw) {
+                    saved_edges.push((true, r0, c, h_walls[r0][c]));
+                    h_walls[r0][c] = true;
+                    saved_edges.push((true, r0 + rh, c, h_walls[r0 + rh][c]));
+                    h_walls[r0 + rh][c] = true;
+                }
+                for r in r0..(r0 + rh) {
+                    saved_edges.push((false, r, c0, v_walls[r][c0]));
+                    v_walls[r][c0] = true;
+                    saved_edges.push((false, r, c0 + rw, v_walls[r][c0 + rw]));
+                    v_walls[r][c0 + rw] = true;
+                }
+
+                // Verifica BFS che tutte le uscite restino raggiungibili dalla cella iniziale
+                let mut vis = vec![vec![false; cols]; rows];
+                let mut q = VecDeque::new();
+                vis[start_r][start_c] = true;
+                q.push_back((start_r, start_c));
+                while let Some((cr, cc)) = q.pop_front() {
+                    if cr + 1 < rows && !h_walls[cr + 1][cc] && !vis[cr + 1][cc] {
+                        vis[cr + 1][cc] = true;
+                        q.push_back((cr + 1, cc));
+                    }
+                    if cr > 0 && !h_walls[cr][cc] && !vis[cr - 1][cc] {
+                        vis[cr - 1][cc] = true;
+                        q.push_back((cr - 1, cc));
+                    }
+                    if cc + 1 < cols && !v_walls[cr][cc + 1] && !vis[cr][cc + 1] {
+                        vis[cr][cc + 1] = true;
+                        q.push_back((cr, cc + 1));
+                    }
+                    if cc > 0 && !v_walls[cr][cc] && !vis[cr][cc - 1] {
+                        vis[cr][cc - 1] = true;
+                        q.push_back((cr, cc - 1));
+                    }
+                }
+                let all_exits_ok = self.exits.iter().all(|e| vis[e.cell_r][e.cell_c]);
+                if !all_exits_ok {
+                    for (is_h, er, ec, old_val) in saved_edges {
+                        if is_h {
+                            h_walls[er][ec] = old_val;
+                        } else {
+                            v_walls[er][ec] = old_val;
+                        }
+                    }
+                    continue;
+                }
+
+                // Raccogliamo i lati perimetrali interni (che danno su altre celle raggiungibili)
+                let mut portal_candidates: Vec<(bool, usize, usize)> = Vec::new();
+                if r0 > 0 {
+                    for c in c0..(c0 + rw) {
+                        if vis[r0 - 1][c] {
+                            portal_candidates.push((true, r0, c));
+                        }
+                    }
+                }
+                if r0 + rh < rows {
+                    for c in c0..(c0 + rw) {
+                        if vis[r0 + rh][c] {
+                            portal_candidates.push((true, r0 + rh, c));
+                        }
+                    }
+                }
+                if c0 > 0 {
+                    for r in r0..(r0 + rh) {
+                        if vis[r][c0 - 1] {
+                            portal_candidates.push((false, r, c0));
+                        }
+                    }
+                }
+                if c0 + rw < cols {
+                    for r in r0..(r0 + rh) {
+                        if vis[r][c0 + rw] {
+                            portal_candidates.push((false, r, c0 + rw));
+                        }
+                    }
+                }
+                if portal_candidates.is_empty() {
+                    for (is_h, er, ec, old_val) in saved_edges {
+                        if is_h {
+                            h_walls[er][ec] = old_val;
+                        } else {
+                            v_walls[er][ec] = old_val;
+                        }
+                    }
+                    continue;
+                }
+
+                // Scegliamo 1 o 2 accessi speciali sul perimetro (muro abbattibile o porta scorrevole)
+                let num_portals = if portal_candidates.len() >= 2 && rng.next_usize(100) < 45 {
+                    2
+                } else {
+                    1
+                };
+                for p_idx in 0..num_portals {
+                    let pick = rng.next_usize(portal_candidates.len());
+                    let (is_h, pr, pc) = portal_candidates.swap_remove(pick);
+                    let kind = if rng.next_usize(100) < 40 && p_idx == 0 {
+                        WallKind::Breakable { broken: false }
+                    } else {
+                        let locked = rng.next_usize(100) < 50;
+                        if locked {
+                            locked_doors_count += 1;
+                        }
+                        let slide_vertical = rng.next_usize(2) == 0;
+                        WallKind::SlidingDoor {
+                            locked,
+                            open_progress: 0.0,
+                            target_open: false,
+                            slide_vertical,
+                        }
+                    };
+                    if is_h {
+                        h_special[pr][pc] = Some(kind);
+                    } else {
+                        v_special[pr][pc] = Some(kind);
+                    }
+                }
+
+                // Registriamo la stanza chiusa (pavimento con tappeto rosso!)
+                let room_min_x = origin_x + (c0 as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+                let room_max_x = origin_x + ((c0 + rw) as f64) * CELL_PITCH_M;
+                let room_min_z = origin_z + (r0 as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+                let room_max_z = origin_z + ((r0 + rh) as f64) * CELL_PITCH_M;
+                self.closed_rooms.push(ClosedRoom {
+                    r0,
+                    c0,
+                    rh,
+                    rw,
+                    min_x: room_min_x,
+                    max_x: room_max_x,
+                    min_z: room_min_z,
+                    max_z: room_max_z,
+                });
+            }
+
+            // Posizioniamo le chiavi dorate in celle raggiungibili dalla partenza!
+            if locked_doors_count > 0 {
+                let mut vis = vec![vec![false; cols]; rows];
+                let mut q = VecDeque::new();
+                vis[start_r][start_c] = true;
+                q.push_back((start_r, start_c));
+                let mut reachable_cells: Vec<(usize, usize)> = Vec::new();
+                while let Some((cr, cc)) = q.pop_front() {
+                    if (cr, cc) != (start_r, start_c) {
+                        reachable_cells.push((cr, cc));
+                    }
+                    if cr + 1 < rows && !h_walls[cr + 1][cc] && !vis[cr + 1][cc] {
+                        vis[cr + 1][cc] = true;
+                        q.push_back((cr + 1, cc));
+                    }
+                    if cr > 0 && !h_walls[cr][cc] && !vis[cr - 1][cc] {
+                        vis[cr - 1][cc] = true;
+                        q.push_back((cr - 1, cc));
+                    }
+                    if cc + 1 < cols && !v_walls[cr][cc + 1] && !vis[cr][cc + 1] {
+                        vis[cr][cc + 1] = true;
+                        q.push_back((cr, cc + 1));
+                    }
+                    if cc > 0 && !v_walls[cr][cc] && !vis[cr][cc - 1] {
+                        vis[cr][cc - 1] = true;
+                        q.push_back((cr, cc - 1));
+                    }
+                }
+                for _ in 0..locked_doors_count {
+                    if reachable_cells.is_empty() {
+                        break;
+                    }
+                    let pick = rng.next_usize(reachable_cells.len());
+                    let (kr, kc) = reachable_cells.swap_remove(pick);
+                    self.keys.push(MazeKey {
+                        pos: self.cell_center_world(kr, kc),
+                        collected: false,
+                    });
+                }
+            }
+        }
+
         self.h_walls = h_walls.clone();
         self.v_walls = v_walls.clone();
         self.walls.clear();
@@ -635,94 +907,330 @@ impl HedgeMaze {
                 })
             };
 
-        // 5. Costruiamo i muri orizzontali (Est-Ovest) dividendoli in tratti di 1..3 celle
-        //    così anche lungo lo stesso corridoio si possono alternare altezze e materiali diversi
-        for (r, row_walls) in h_walls.iter().enumerate() {
+        // 5. Costruiamo i muri orizzontali (Est-Ovest): campate tra pilastro c e pilastro c+1
+        //    Ogni campata è lunga esattamente CORRIDOR_WIDTH_M (2.5m) e NON invade i pilastri!
+        let mut h_wall_info: Vec<Vec<Option<(f32, WallMaterial)>>> =
+            vec![vec![None; cols]; rows + 1];
+
+        for r in 0..=rows {
             let z0 = origin_z + (r as f64) * CELL_PITCH_M;
             let z1 = z0 + WALL_THICKNESS_M;
-            let mut c = 0usize;
-            while c < cols {
-                if row_walls[c] {
-                    let c_start = c;
-                    let max_run = 1 + rng.next_usize(3); // 1, 2 o 3 celle per tratto
-                    while c + 1 < cols && row_walls[c + 1] && (c - c_start + 1) < max_run {
-                        c += 1;
-                    }
-                    let c_end = c;
-                    let x0 = if cleared_pillars[r][c_start] {
-                        origin_x + (c_start as f64) * CELL_PITCH_M + WALL_THICKNESS_M
+            for c in 0..cols {
+                if h_walls[r][c] {
+                    let x0 = origin_x + (c as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+                    let x1 = origin_x + ((c + 1) as f64) * CELL_PITCH_M;
+                    let (height, material) = if let Some(special_kind) = h_special[r][c] {
+                        match special_kind {
+                            WallKind::SlidingDoor { .. } => (2.45_f32, WallMaterial::Slate),
+                            WallKind::Breakable { .. } => (2.45_f32, WallMaterial::Brick),
+                            WallKind::Solid => pick_height_and_material(
+                                &mut rng,
+                                &mut prev_height,
+                                &mut prev_material,
+                            ),
+                        }
                     } else {
-                        origin_x + (c_start as f64) * CELL_PITCH_M
+                        pick_height_and_material(&mut rng, &mut prev_height, &mut prev_material)
                     };
-                    let x1 = if cleared_pillars[r][c_end + 1] {
-                        origin_x + ((c_end + 1) as f64) * CELL_PITCH_M
+                    h_wall_info[r][c] = Some((height, material));
+
+                    let painting = if h_special[r][c].is_none() {
+                        maybe_painting(&mut rng, x1 - x0, height)
                     } else {
-                        origin_x + ((c_end + 1) as f64) * CELL_PITCH_M + WALL_THICKNESS_M
+                        None
                     };
-                    if x1 > x0 + 0.01 {
-                        let (height, material) =
-                            pick_height_and_material(&mut rng, &mut prev_height, &mut prev_material);
-                        let painting = maybe_painting(&mut rng, x1 - x0, height);
-                        self.walls.push(HedgeWallBox {
-                            min_x: x0,
-                            max_x: x1,
-                            min_z: z0,
-                            max_z: z1,
-                            height,
-                            wall_id: next_wall_id,
-                            material,
-                            painting,
-                        });
-                        next_wall_id += 1;
-                    }
+
+                    self.walls.push(HedgeWallBox {
+                        min_x: x0,
+                        max_x: x1,
+                        min_z: z0,
+                        max_z: z1,
+                        height,
+                        wall_id: next_wall_id,
+                        material,
+                        painting,
+                        kind: h_special[r][c].unwrap_or(WallKind::Solid),
+                        grid_edge: Some((true, r, c)),
+                    });
+                    next_wall_id += 1;
                 }
-                c += 1;
             }
         }
 
-        // 6. Costruiamo i muri verticali (Nord-Sud) dividendoli in tratti di 1..3 celle
+        // 6. Costruiamo i muri verticali (Nord-Sud): campate tra pilastro r e pilastro r+1
+        let mut v_wall_info: Vec<Vec<Option<(f32, WallMaterial)>>> =
+            vec![vec![None; cols + 1]; rows];
+
         for c in 0..=cols {
             let x0 = origin_x + (c as f64) * CELL_PITCH_M;
             let x1 = x0 + WALL_THICKNESS_M;
-            let mut r = 0usize;
-            while r < rows {
+            for r in 0..rows {
                 if v_walls[r][c] {
-                    let r_start = r;
-                    let max_run = 1 + rng.next_usize(3); // 1, 2 o 3 celle per tratto
-                    while r + 1 < rows && v_walls[r + 1][c] && (r - r_start + 1) < max_run {
-                        r += 1;
-                    }
-                    let r_end = r;
-                    let z0 = if cleared_pillars[r_start][c] {
-                        origin_z + (r_start as f64) * CELL_PITCH_M + WALL_THICKNESS_M
+                    let z0 = origin_z + (r as f64) * CELL_PITCH_M + WALL_THICKNESS_M;
+                    let z1 = origin_z + ((r + 1) as f64) * CELL_PITCH_M;
+                    let (height, material) = if let Some(special_kind) = v_special[r][c] {
+                        match special_kind {
+                            WallKind::SlidingDoor { .. } => (2.45_f32, WallMaterial::Slate),
+                            WallKind::Breakable { .. } => (2.45_f32, WallMaterial::Brick),
+                            WallKind::Solid => pick_height_and_material(
+                                &mut rng,
+                                &mut prev_height,
+                                &mut prev_material,
+                            ),
+                        }
                     } else {
-                        origin_z + (r_start as f64) * CELL_PITCH_M
+                        pick_height_and_material(&mut rng, &mut prev_height, &mut prev_material)
                     };
-                    let z1 = if cleared_pillars[r_end + 1][c] {
-                        origin_z + ((r_end + 1) as f64) * CELL_PITCH_M
+                    v_wall_info[r][c] = Some((height, material));
+
+                    let painting = if v_special[r][c].is_none() {
+                        maybe_painting(&mut rng, z1 - z0, height)
                     } else {
-                        origin_z + ((r_end + 1) as f64) * CELL_PITCH_M + WALL_THICKNESS_M
+                        None
                     };
-                    if z1 > z0 + 0.01 {
-                        let (height, material) =
-                            pick_height_and_material(&mut rng, &mut prev_height, &mut prev_material);
-                        let painting = maybe_painting(&mut rng, z1 - z0, height);
-                        self.walls.push(HedgeWallBox {
-                            min_x: x0,
-                            max_x: x1,
-                            min_z: z0,
-                            max_z: z1,
-                            height,
-                            wall_id: next_wall_id,
-                            material,
-                            painting,
-                        });
-                        next_wall_id += 1;
-                    }
+
+                    self.walls.push(HedgeWallBox {
+                        min_x: x0,
+                        max_x: x1,
+                        min_z: z0,
+                        max_z: z1,
+                        height,
+                        wall_id: next_wall_id,
+                        material,
+                        painting,
+                        kind: v_special[r][c].unwrap_or(WallKind::Solid),
+                        grid_edge: Some((false, r, c)),
+                    });
+                    next_wall_id += 1;
                 }
-                r += 1;
             }
         }
+
+        // 7. Costruiamo i pilastri d'angolo e di giunzione (0.5m x 0.5m):
+        //    Un singolo pilastro disgiunto per ogni nodo (r, c) incidente con almeno un muro e non rimosso per stanze.
+        //    ZERO sovrapposizioni: ogni pilastro occupa ESATTAMENTE lo spazio [c*3, c*3+0.5] x [r*3, r*3+0.5]!
+        for r in 0..=rows {
+            let z0 = origin_z + (r as f64) * CELL_PITCH_M;
+            let z1 = z0 + WALL_THICKNESS_M;
+            for c in 0..=cols {
+                if cleared_pillars[r][c] {
+                    continue;
+                }
+                let mut incident: Vec<(f32, WallMaterial)> = Vec::with_capacity(4);
+                if c > 0 {
+                    if let Some(info) = h_wall_info[r][c - 1] {
+                        incident.push(info);
+                    }
+                }
+                if c < cols {
+                    if let Some(info) = h_wall_info[r][c] {
+                        incident.push(info);
+                    }
+                }
+                if r > 0 {
+                    if let Some(info) = v_wall_info[r - 1][c] {
+                        incident.push(info);
+                    }
+                }
+                if r < rows {
+                    if let Some(info) = v_wall_info[r][c] {
+                        incident.push(info);
+                    }
+                }
+
+                if !incident.is_empty() {
+                    let max_h = incident.iter().map(|(h, _)| *h).fold(0.0_f32, f32::max);
+                    let best_mat = incident
+                        .iter()
+                        .find(|(h, _)| (*h - max_h).abs() < 1e-4)
+                        .map(|(_, m)| *m)
+                        .unwrap_or(incident[0].1);
+
+                    let x0 = origin_x + (c as f64) * CELL_PITCH_M;
+                    let x1 = x0 + WALL_THICKNESS_M;
+
+                    self.walls.push(HedgeWallBox {
+                        min_x: x0,
+                        max_x: x1,
+                        min_z: z0,
+                        max_z: z1,
+                        height: max_h,
+                        wall_id: 0, // I pilastri d'angolo non hanno numerazione propria
+                        material: best_mat,
+                        painting: None,
+                        kind: WallKind::Solid,
+                        grid_edge: None,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Aggiorna raccolta chiavi e animazione delle porte scorrevoli, aprendo la griglia BFS quando percorribili
+    pub fn update_doors_and_keys(&mut self, dt: f32, char_positions: &[(f64, f64)]) {
+        if !self.enabled {
+            return;
+        }
+        for k in &mut self.keys {
+            if k.collected {
+                continue;
+            }
+            for &(px, pz) in char_positions {
+                let d2 = (k.pos.0 - px).powi(2) + (k.pos.1 - pz).powi(2);
+                if d2 <= 0.75 * 0.75 {
+                    k.collected = true;
+                    self.keys_collected += 1;
+                    break;
+                }
+            }
+        }
+
+        for w in &mut self.walls {
+            let mut open_edge = None;
+            let mut close_edge = None;
+            if let WallKind::SlidingDoor {
+                open_progress,
+                target_open,
+                ..
+            } = &mut w.kind
+            {
+                let target = if *target_open { 1.0_f32 } else { 0.0_f32 };
+                if (*open_progress - target).abs() > 0.001 {
+                    let step = 1.8 * dt;
+                    if *open_progress < target {
+                        *open_progress = (*open_progress + step).min(target);
+                    } else {
+                        *open_progress = (*open_progress - step).max(target);
+                    }
+                }
+                if *open_progress >= 0.85 {
+                    open_edge = w.grid_edge;
+                } else {
+                    close_edge = w.grid_edge;
+                }
+            } else if let WallKind::Breakable { broken: true } = w.kind {
+                open_edge = w.grid_edge;
+            }
+
+            if let Some((is_h, er, ec)) = open_edge {
+                if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                    self.h_walls[er][ec] = false;
+                } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                    self.v_walls[er][ec] = false;
+                }
+            } else if let Some((is_h, er, ec)) = close_edge {
+                if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                    self.h_walls[er][ec] = true;
+                } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                    self.v_walls[er][ec] = true;
+                }
+            }
+        }
+    }
+
+    /// Restituisce un eventuale messaggio di avviso se il personaggio è vicino a una porta
+    pub fn nearby_door_prompt(&self, pos: (f64, f64)) -> Option<&'static str> {
+        if !self.enabled {
+            return None;
+        }
+        let max_d2 = 2.1 * 2.1;
+        let mut best: Option<(f64, bool, bool)> = None;
+
+        for w in &self.walls {
+            if let WallKind::SlidingDoor {
+                locked,
+                target_open,
+                ..
+            } = w.kind
+            {
+                let d2 = w.dist_sq_to_point(pos.0, pos.1);
+                if d2 < max_d2 && best.map_or(true, |(bd2, _, _)| d2 < bd2) {
+                    best = Some((d2, locked, target_open));
+                }
+            }
+        }
+
+        let (_, locked, target_open) = best?;
+        if locked {
+            if self.keys_collected > 0 {
+                Some("🔑 Porta chiusa: premi [Spazio] o [F] per sbloccare (1 chiave)")
+            } else {
+                Some("🔒 Porta chiusa: serve una chiave dorata!")
+            }
+        } else if !target_open {
+            Some("🚪 Porta scorrevole: premi [Spazio] o [F] per aprire")
+        } else {
+            None
+        }
+    }
+
+    /// Tenta di interagire (abbattere muro o aprire/chiudere porta scorrevole) vicino alla posizione `pos`
+    pub fn try_interact_near(&mut self, pos: (f64, f64)) -> Option<&'static str> {
+        if !self.enabled {
+            return None;
+        }
+        let max_d2 = 2.1 * 2.1;
+        let mut best_idx: Option<usize> = None;
+        let mut best_d2 = max_d2;
+
+        for (idx, w) in self.walls.iter().enumerate() {
+            let is_interactive = matches!(
+                w.kind,
+                WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
+            );
+            if !is_interactive {
+                continue;
+            }
+            let d2 = w.dist_sq_to_point(pos.0, pos.1);
+            if d2 < best_d2 {
+                best_d2 = d2;
+                best_idx = Some(idx);
+            }
+        }
+
+        let idx = best_idx?;
+        let mut opened_edge = None;
+        let msg = match &mut self.walls[idx].kind {
+            WallKind::Breakable { broken } => {
+                *broken = true;
+                opened_edge = self.walls[idx].grid_edge;
+                "Muro abbattuto!"
+            }
+            WallKind::SlidingDoor {
+                locked,
+                target_open,
+                ..
+            } => {
+                if *locked {
+                    if self.keys_collected > 0 {
+                        self.keys_collected -= 1;
+                        *locked = false;
+                        *target_open = true;
+                        "Porta sbloccata con chiave!"
+                    } else {
+                        "Porta chiusa: serve una chiave dorata!"
+                    }
+                } else {
+                    *target_open = !*target_open;
+                    if *target_open {
+                        "Porta scorrevole aperta!"
+                    } else {
+                        "Porta scorrevole chiusa!"
+                    }
+                }
+            }
+            WallKind::Solid => return None,
+        };
+
+        if let Some((is_h, er, ec)) = opened_edge {
+            if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                self.h_walls[er][ec] = false;
+            } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                self.v_walls[er][ec] = false;
+            }
+        }
+
+        Some(msg)
     }
 
     /// Centro nel mondo `(X, Z)` della cella `(r, c)`
@@ -849,6 +1357,27 @@ impl HedgeMaze {
     /// Calcola con BFS il percorso fino al punto `to_world_pos` cliccato nel mondo,
     /// oppure fino al punto raggiungibile più vicino se `to_world_pos` non è raggiungibile.
     /// Restituisce `(waypoints, exact_reachable)`.
+    /// Verifica se il segmento tra `a` e `b` è libero da ostacoli (per tagliare i percorsi in diagonale)
+    fn has_line_of_sight(&self, a: (f64, f64), b: (f64, f64)) -> bool {
+        let dx = b.0 - a.0;
+        let dz = b.1 - a.1;
+        let dist = (dx * dx + dz * dz).sqrt();
+        if dist < 1e-6 {
+            return true;
+        }
+        let steps = (dist / 0.15).ceil().max(1.0) as usize;
+        let radius = FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04;
+        for s in 1..=steps {
+            let t = (s as f64) / (steps as f64);
+            let px = a.0 + dx * t;
+            let pz = a.1 + dz * t;
+            if self.check_collision(px, pz, radius) {
+                return false;
+            }
+        }
+        true
+    }
+
     pub fn compute_path_to_point(
         &self,
         from_world_pos: (f64, f64),
@@ -958,6 +1487,26 @@ impl HedgeMaze {
                 waypoints.pop();
             }
             waypoints.push(clamped_goal);
+        }
+
+        // String-pulling: taglia in diagonale i waypoint superflui quando c'è linea visiva libera dai muri
+        if waypoints.len() > 1 {
+            let mut smoothed = Vec::with_capacity(waypoints.len());
+            let mut cur = from_world_pos;
+            let mut i = 0;
+            while i < waypoints.len() {
+                let mut furthest = i;
+                for j in (i + 1..waypoints.len()).rev() {
+                    if self.has_line_of_sight(cur, waypoints[j]) {
+                        furthest = j;
+                        break;
+                    }
+                }
+                smoothed.push(waypoints[furthest]);
+                cur = waypoints[furthest];
+                i = furthest + 1;
+            }
+            waypoints = smoothed;
         } else if waypoints.is_empty() {
             waypoints.push(self.cell_center_world(target_cell.0, target_cell.1));
         }
@@ -1338,11 +1887,11 @@ impl HedgeMaze {
                 [0.10, 0.11, 0.13, 1.0],
             );
 
-            // Spostamento leggermente più esterno per i segmenti delle cifre
+            // Spostamento netto in avanti per i segmenti delle cifre (elimina z-fighting)
             let fg_origin = [
-                origin[0] + normal[0] * 0.003,
+                origin[0] + normal[0] * 0.012,
                 origin[1],
-                origin[2] + normal[2] * 0.003,
+                origin[2] + normal[2] * 0.012,
             ];
             let digit_col = [0.98, 0.94, 0.72, 1.0];
 
@@ -1391,6 +1940,130 @@ impl HedgeMaze {
             }
         };
 
+        // 0. Tappeto rosso sul pavimento delle stanze chiuse (anche quando porta aperta / muro abbattuto!)
+        //    Il bordo dorato e il centro rosso sono tassellati in aree contigue disgiunte (senza alcuna
+        //    sovrapposizione geometrica) ad una quota netta (Y = 0.035m) sopra il terreno: zero z-fighting!
+        let y_carpet = 0.035_f32;
+        let border_w = 0.12_f32;
+        let pad = 0.08_f32;
+        let carpet_gold = [0.86, 0.68, 0.22, 1.0];
+        let carpet_red = [0.68, 0.08, 0.11, 1.0];
+
+        for room in &self.closed_rooms {
+            let rx0 = (room.min_x - ref_world_pos.0) as f32;
+            let rx1 = (room.max_x - ref_world_pos.0) as f32;
+            let rz0 = (room.min_z - ref_world_pos.1) as f32;
+            let rz1 = (room.max_z - ref_world_pos.1) as f32;
+            let rcx = (rx0 + rx1) * 0.5;
+            let rcz = (rz0 + rz1) * 0.5;
+            if rcx.abs() > cull_radius as f32 || rcz.abs() > cull_radius as f32 {
+                continue;
+            }
+
+            let x_out0 = rx0 + pad;
+            let x_out1 = rx1 - pad;
+            let z_out0 = rz0 + pad;
+            let z_out1 = rz1 - pad;
+
+            if x_out1 > x_out0 + border_w * 2.0 && z_out1 > z_out0 + border_w * 2.0 {
+                let x_in0 = x_out0 + border_w;
+                let x_in1 = x_out1 - border_w;
+                let z_in0 = z_out0 + border_w;
+                let z_in1 = z_out1 - border_w;
+
+                // 4 fasce perimetrali dorate attorno al tappeto (senza sovrapporsi al rosso!)
+                // Bordo Sud
+                push_quad(
+                    out_solids,
+                    [x_out0, y_carpet, z_in0],
+                    [x_out1, y_carpet, z_in0],
+                    [x_out1, y_carpet, z_out0],
+                    [x_out0, y_carpet, z_out0],
+                    [0.0, 1.0, 0.0],
+                    carpet_gold,
+                );
+                // Bordo Nord
+                push_quad(
+                    out_solids,
+                    [x_out0, y_carpet, z_out1],
+                    [x_out1, y_carpet, z_out1],
+                    [x_out1, y_carpet, z_in1],
+                    [x_out0, y_carpet, z_in1],
+                    [0.0, 1.0, 0.0],
+                    carpet_gold,
+                );
+                // Bordo Ovest
+                push_quad(
+                    out_solids,
+                    [x_out0, y_carpet, z_in1],
+                    [x_in0, y_carpet, z_in1],
+                    [x_in0, y_carpet, z_in0],
+                    [x_out0, y_carpet, z_in0],
+                    [0.0, 1.0, 0.0],
+                    carpet_gold,
+                );
+                // Bordo Est
+                push_quad(
+                    out_solids,
+                    [x_in1, y_carpet, z_in1],
+                    [x_out1, y_carpet, z_in1],
+                    [x_out1, y_carpet, z_in0],
+                    [x_in1, y_carpet, z_in0],
+                    [0.0, 1.0, 0.0],
+                    carpet_gold,
+                );
+                // Centro Rosso vivo
+                push_quad(
+                    out_solids,
+                    [x_in0, y_carpet, z_in1],
+                    [x_in1, y_carpet, z_in1],
+                    [x_in1, y_carpet, z_in0],
+                    [x_in0, y_carpet, z_in0],
+                    [0.0, 1.0, 0.0],
+                    carpet_red,
+                );
+            } else {
+                // Stanza piccola: tappeto rosso semplice
+                push_quad(
+                    out_solids,
+                    [x_out0, y_carpet, z_out1],
+                    [x_out1, y_carpet, z_out1],
+                    [x_out1, y_carpet, z_out0],
+                    [x_out0, y_carpet, z_out0],
+                    [0.0, 1.0, 0.0],
+                    carpet_red,
+                );
+            }
+        }
+
+        // 0b. Chiavi dorate visibili sul terreno
+        for k in &self.keys {
+            if k.collected {
+                continue;
+            }
+            let kx = (k.pos.0 - ref_world_pos.0) as f32;
+            let kz = (k.pos.1 - ref_world_pos.1) as f32;
+            if kx.abs() > cull_radius as f32 || kz.abs() > cull_radius as f32 {
+                continue;
+            }
+            let gold = [1.0, 0.84, 0.12, 1.0];
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [kx, 0.22, kz, 0.09],
+                end_and_thickness: [kx, 0.22, kz, 0.0],
+                color: gold,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [kx - 0.16, 0.22, kz, 0.02],
+                end_and_thickness: [kx + 0.16, 0.22, kz, 0.02],
+                color: gold,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [kx, 0.02, kz, 0.015],
+                end_and_thickness: [kx, 0.65, kz, 0.008],
+                color: [1.0, 0.92, 0.45, 0.85],
+            });
+        }
+
         // 1. Muri del labirinto (altezze variabili, materiali diversi, dipinti geometrici e numerazione visibile)
         for (idx, w) in self.walls.iter().enumerate() {
             let cx = (w.min_x + w.max_x) * 0.5;
@@ -1403,14 +2076,72 @@ impl HedgeMaze {
                 continue;
             }
 
-            let x0 = (w.min_x - ref_world_pos.0) as f32;
-            let x1 = (w.max_x - ref_world_pos.0) as f32;
-            let z0 = (w.min_z - ref_world_pos.1) as f32;
-            let z1 = (w.max_z - ref_world_pos.1) as f32;
-            let y0 = 0.0_f32;
-            let y1 = w.height;
+            let mut x0 = (w.min_x - ref_world_pos.0) as f32;
+            let mut x1 = (w.max_x - ref_world_pos.0) as f32;
+            let mut z0 = (w.min_z - ref_world_pos.1) as f32;
+            let mut z1 = (w.max_z - ref_world_pos.1) as f32;
+            let mut y0 = 0.0_f32;
+            let mut y1 = w.height;
 
-            let (top_color, side_color_a, side_color_b, edge_outline) = w.material.palette();
+            let (mut top_color, mut side_color_a, mut side_color_b, mut edge_outline) =
+                w.material.palette();
+
+            match w.kind {
+                WallKind::Solid => {}
+                WallKind::Breakable { broken } => {
+                    if broken {
+                        // Macerie basse a terra dopo l'abbattimento
+                        y1 = 0.12;
+                        top_color = [0.42, 0.22, 0.16, 1.0];
+                        side_color_a = [0.36, 0.18, 0.13, 1.0];
+                        side_color_b = [0.32, 0.16, 0.12, 1.0];
+                    } else {
+                        // Muro abbattibile: tinta terracotta crepata
+                        top_color = [0.68, 0.34, 0.20, 1.0];
+                        side_color_a = [0.72, 0.32, 0.18, 1.0];
+                        side_color_b = [0.66, 0.29, 0.16, 1.0];
+                        edge_outline = [0.95, 0.65, 0.15, 1.0];
+                    }
+                }
+                WallKind::SlidingDoor {
+                    locked,
+                    open_progress,
+                    slide_vertical,
+                    ..
+                } => {
+                    if locked {
+                        // Porta scorrevole chiusa a chiave: metallo scuro + bordi dorati
+                        top_color = [0.65, 0.48, 0.12, 1.0];
+                        side_color_a = [0.22, 0.20, 0.28, 1.0];
+                        side_color_b = [0.26, 0.23, 0.32, 1.0];
+                        edge_outline = [0.98, 0.80, 0.18, 1.0];
+                    } else {
+                        // Porta scorrevole libera: acciaio azzurro-grigio
+                        top_color = [0.32, 0.48, 0.62, 1.0];
+                        side_color_a = [0.24, 0.38, 0.52, 1.0];
+                        side_color_b = [0.28, 0.42, 0.56, 1.0];
+                        edge_outline = [0.55, 0.85, 0.98, 1.0];
+                    }
+                    if slide_vertical {
+                        let lift = open_progress * (w.height - 0.12);
+                        y0 += lift;
+                        y1 += lift;
+                    } else {
+                        let len_x = x1 - x0;
+                        let len_z = z1 - z0;
+                        if len_x >= len_z {
+                            let shift = open_progress * (len_x - 0.08);
+                            x0 += shift;
+                            x1 += shift;
+                        } else {
+                            let shift = open_progress * (len_z - 0.08);
+                            z0 += shift;
+                            z1 += shift;
+                        }
+                    }
+                }
+            }
+
             let side_col = if idx % 2 == 0 {
                 side_color_a
             } else {
@@ -1463,25 +2194,29 @@ impl HedgeMaze {
                 side_col,
             );
 
-            // Dettagli visivi ravvicinati (numerazione muro + eventuali dipinti geometrici)
-            let is_near_detail = dist_x <= detail_cull_radius && dist_z <= detail_cull_radius;
+            // Dettagli visivi ravvicinati (numerazione muro + eventuali dipinti geometrici + simboli porte/muri abbattibili)
+            let is_broken = matches!(w.kind, WallKind::Breakable { broken: true });
+            let is_near_detail =
+                !is_broken && dist_x <= detail_cull_radius && dist_z <= detail_cull_radius;
             if is_near_detail {
                 let len_x = x1 - x0;
                 let len_z = z1 - z0;
                 let is_horizontal = len_x >= len_z;
                 let face_len = if is_horizontal { len_x } else { len_z };
+                let wall_h = y1 - y0;
                 let wall_num = if w.wall_id > 0 { w.wall_id } else { idx + 1 };
 
                 // Definiamo le due facce lunghe del muro: (origin, right, normal, bit_flag)
+                // Spostiamo la base delle decorazioni di +0.028m (2.8 cm) per staccarla nettamente dal muro
                 let faces: [([f32; 3], [f32; 3], [f32; 3], u8); 2] = if is_horizontal {
                     [
-                        ([x0, 0.0, z1 + 0.012], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0b01),
-                        ([x1, 0.0, z0 - 0.012], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0b10),
+                        ([x0, y0, z1 + 0.028], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0b01),
+                        ([x1, y0, z0 - 0.028], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0b10),
                     ]
                 } else {
                     [
-                        ([x1 + 0.012, 0.0, z1], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], 0b01),
-                        ([x0 - 0.012, 0.0, z0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], 0b10),
+                        ([x1 + 0.028, y0, z1], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], 0b01),
+                        ([x0 - 0.028, y0, z0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], 0b10),
                     ]
                 };
 
@@ -1508,9 +2243,9 @@ impl HedgeMaze {
                             );
                             // Tela di sfondo
                             let canvas_orig = [
-                                f_orig[0] + f_norm[0] * 0.004,
+                                f_orig[0] + f_norm[0] * 0.008,
                                 f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.004,
+                                f_orig[2] + f_norm[2] * 0.008,
                             ];
                             push_face_quad(
                                 out_solids,
@@ -1526,14 +2261,14 @@ impl HedgeMaze {
 
                             // Figura geometrica principale + dettaglio interno
                             let fig_orig = [
-                                f_orig[0] + f_norm[0] * 0.008,
+                                f_orig[0] + f_norm[0] * 0.016,
                                 f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.008,
+                                f_orig[2] + f_norm[2] * 0.016,
                             ];
                             let acc_orig = [
-                                f_orig[0] + f_norm[0] * 0.011,
+                                f_orig[0] + f_norm[0] * 0.024,
                                 f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.011,
+                                f_orig[2] + f_norm[2] * 0.024,
                             ];
                             let r_fig = p_half_w.min(p_half_h) * 0.72;
                             match paint.shape {
@@ -1561,9 +2296,9 @@ impl HedgeMaze {
                                 GeometricShape::ConcentricRings => {
                                     push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 20, 0.0, paint.fg_color);
                                     let mid_orig = [
-                                        f_orig[0] + f_norm[0] * 0.010,
+                                        f_orig[0] + f_norm[0] * 0.020,
                                         f_orig[1],
-                                        f_orig[2] + f_norm[2] * 0.010,
+                                        f_orig[2] + f_norm[2] * 0.020,
                                     ];
                                     push_face_ngon(out_solids, mid_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.66, 18, 0.0, paint.bg_color);
                                     push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.36, 16, 0.0, paint.accent_color);
@@ -1572,14 +2307,66 @@ impl HedgeMaze {
                         }
                     }
 
+                    // Simbolo visivo per muri abbattibili e porte scorrevoli
+                    match w.kind {
+                        WallKind::Breakable { broken: false } if face_len >= 1.0 => {
+                            let cu = face_len * 0.5;
+                            let cv = wall_h * 0.48;
+                            let sym_orig = [
+                                f_orig[0] + f_norm[0] * 0.010,
+                                f_orig[1],
+                                f_orig[2] + f_norm[2] * 0.010,
+                            ];
+                            push_face_ngon(
+                                out_solids,
+                                sym_orig,
+                                f_right,
+                                f_norm,
+                                cu,
+                                cv,
+                                0.32,
+                                4,
+                                0.0,
+                                [0.96, 0.68, 0.14, 1.0],
+                            );
+                        }
+                        WallKind::SlidingDoor { locked, .. } if face_len >= 1.0 => {
+                            let cu = face_len * 0.5;
+                            let cv = wall_h * 0.45;
+                            let badge_col = if locked {
+                                [0.98, 0.80, 0.14, 1.0] // Lucchetto dorato
+                            } else {
+                                [0.40, 0.90, 1.0, 1.0] // Maniglia azzurra
+                            };
+                            let sym_orig = [
+                                f_orig[0] + f_norm[0] * 0.010,
+                                f_orig[1],
+                                f_orig[2] + f_norm[2] * 0.010,
+                            ];
+                            push_face_quad(
+                                out_solids,
+                                sym_orig,
+                                f_right,
+                                f_norm,
+                                cu - 0.12,
+                                cv - 0.24,
+                                cu + 0.12,
+                                cv + 0.24,
+                                badge_col,
+                            );
+                        }
+                        _ => {}
+                    }
+
                     // Numerazione visibile del muro (in alto al centro della faccia, senza sovrapporsi ai dipinti)
-                    if face_len >= 0.45 {
+                    // Disegnata solo sui muri veri e propri di corridoio, non sui pilastri d'angolo
+                    if w.wall_id > 0 && face_len >= 1.2 {
                         let num_origin = [
-                            f_orig[0] + f_norm[0] * 0.004,
+                            f_orig[0] + f_norm[0] * 0.008,
                             f_orig[1],
-                            f_orig[2] + f_norm[2] * 0.004,
+                            f_orig[2] + f_norm[2] * 0.008,
                         ];
-                        let num_y = (y1 - 0.26).clamp(0.45, 2.15);
+                        let num_y = (wall_h - 0.26).clamp(0.45, 2.15);
                         push_wall_number(
                             out_solids,
                             num_origin,
