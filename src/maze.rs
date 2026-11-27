@@ -645,7 +645,17 @@ impl HedgeMaze {
                 let contains_exit = self.exits.iter().any(|e| {
                     e.cell_r >= r0 && e.cell_r < r0 + rh && e.cell_c >= c0 && e.cell_c < c0 + rw
                 });
-                if contains_start || contains_exit || rng.next_usize(100) >= 55 {
+                let overlaps_existing = self.closed_rooms.iter().any(|rm| {
+                    r0 < rm.r0 + rm.rh
+                        && r0 + rh > rm.r0
+                        && c0 < rm.c0 + rm.rw
+                        && c0 + rw > rm.c0
+                });
+                if contains_start
+                    || contains_exit
+                    || overlaps_existing
+                    || rng.next_usize(100) >= 55
+                {
                     continue;
                 }
 
@@ -1977,60 +1987,14 @@ impl HedgeMaze {
             let z_out0 = rz0 + pad;
             let z_out1 = rz1 - pad;
 
-            if x_out1 > x_out0 + border_w * 2.0 && z_out1 > z_out0 + border_w * 2.0 {
-                let x_in0 = x_out0 + border_w;
-                let x_in1 = x_out1 - border_w;
-                let z_in0 = z_out0 + border_w;
-                let z_in1 = z_out1 - border_w;
-
-                // 4 fasce perimetrali dorate attorno al tappeto (senza sovrapporsi al rosso!)
-                // Bordo Sud
-                push_quad(
-                    out_solids,
-                    [x_out0, y_carpet, z_in0],
-                    [x_out1, y_carpet, z_in0],
-                    [x_out1, y_carpet, z_out0],
-                    [x_out0, y_carpet, z_out0],
-                    [0.0, 1.0, 0.0],
-                    carpet_gold,
-                );
-                // Bordo Nord
+            if x_out1 > x_out0 && z_out1 > z_out0 {
+                // Tappeto rosso
                 push_quad(
                     out_solids,
                     [x_out0, y_carpet, z_out1],
                     [x_out1, y_carpet, z_out1],
-                    [x_out1, y_carpet, z_in1],
-                    [x_out0, y_carpet, z_in1],
-                    [0.0, 1.0, 0.0],
-                    carpet_gold,
-                );
-                // Bordo Ovest
-                push_quad(
-                    out_solids,
-                    [x_out0, y_carpet, z_in1],
-                    [x_in0, y_carpet, z_in1],
-                    [x_in0, y_carpet, z_in0],
-                    [x_out0, y_carpet, z_in0],
-                    [0.0, 1.0, 0.0],
-                    carpet_gold,
-                );
-                // Bordo Est
-                push_quad(
-                    out_solids,
-                    [x_in1, y_carpet, z_in1],
-                    [x_out1, y_carpet, z_in1],
-                    [x_out1, y_carpet, z_in0],
-                    [x_in1, y_carpet, z_in0],
-                    [0.0, 1.0, 0.0],
-                    carpet_gold,
-                );
-                // Centro Rosso vivo
-                push_quad(
-                    out_solids,
-                    [x_in0, y_carpet, z_in1],
-                    [x_in1, y_carpet, z_in1],
-                    [x_in1, y_carpet, z_in0],
-                    [x_in0, y_carpet, z_in0],
+                    [x_out1, y_carpet, z_out0],
+                    [x_out0, y_carpet, z_out0],
                     [0.0, 1.0, 0.0],
                     carpet_red,
                 );
@@ -2108,10 +2072,10 @@ impl HedgeMaze {
                         side_color_a = [0.36, 0.18, 0.13, 1.0];
                         side_color_b = [0.32, 0.16, 0.12, 1.0];
                     } else {
-                        // Muro abbattibile: tinta terracotta crepata
+                        // Muro abbattibile: texture mattoni (alpha < 0.0 attiva la brick_tex nello shader)
                         top_color = [0.68, 0.34, 0.20, 1.0];
-                        side_color_a = [0.72, 0.32, 0.18, 1.0];
-                        side_color_b = [0.66, 0.29, 0.16, 1.0];
+                        side_color_a = [1.0, 1.0, 1.0, -1.0];
+                        side_color_b = [1.0, 1.0, 1.0, -1.0];
                         edge_outline = [0.95, 0.65, 0.15, 1.0];
                     }
                 }
@@ -2205,6 +2169,29 @@ impl HedgeMaze {
                 [-1.0, 0.0, 0.0],
                 side_col,
             );
+
+            // Barra rossa 3D (0.1m x 0.2m x lunghezza muro) sopra muri abbattibili e porte scorrevoli
+            if matches!(
+                w.kind,
+                WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
+            ) {
+                let bar_h = 0.10_f32;
+                let bar_w = 0.20_f32;
+                let is_ew = (x1 - x0) >= (z1 - z0);
+                let (bx0, bx1, bz0, bz1) = if is_ew {
+                    (x0, x1, z1 - bar_w, z1)
+                } else {
+                    (x1 - bar_w, x1, z0, z1)
+                };
+                let by0 = y1;
+                let by1 = y1 + bar_h;
+                let bar_col = [0.16, 0.48, 0.96, 1.0];
+                push_quad(out_solids, [bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0], [0.0, 1.0, 0.0], bar_col);
+                push_quad(out_solids, [bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1], [0.0, 0.0, 1.0], bar_col);
+                push_quad(out_solids, [bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0], [0.0, 0.0, -1.0], bar_col);
+                push_quad(out_solids, [bx1, by0, bz1], [bx1, by0, bz0], [bx1, by1, bz0], [bx1, by1, bz1], [1.0, 0.0, 0.0], bar_col);
+                push_quad(out_solids, [bx0, by0, bz0], [bx0, by0, bz1], [bx0, by1, bz1], [bx0, by1, bz0], [-1.0, 0.0, 0.0], bar_col);
+            }
 
             // Dettagli visivi ravvicinati (numerazione muro + eventuali dipinti geometrici + simboli porte/muri abbattibili)
             let is_broken = matches!(w.kind, WallKind::Breakable { broken: true });
@@ -2322,68 +2309,7 @@ impl HedgeMaze {
                     // Simbolo visivo per muri abbattibili e porte scorrevoli
                     match w.kind {
                         WallKind::Breakable { broken: false } if face_len >= 1.0 => {
-                            let sym_orig = [
-                                f_orig[0] + f_norm[0] * 0.010,
-                                f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.010,
-                            ];
-                            // Riga rossa in alto per riconoscere dall'alto le porte scorrevoli
-                            push_face_quad(
-                                out_solids,
-                                sym_orig,
-                                f_right,
-                                f_norm,
-                                0.02,
-                                face_len - 0.02,
-                                (wall_h - 0.14).max(0.05),
-                                wall_h - 0.01,
-                                [0.95, 0.14, 0.14, 1.0],
-                            );
-                            // Riga rossa in alto per riconoscere dall'alto i muri abbattibili
-                            push_face_quad(
-                                out_solids,
-                                sym_orig,
-                                f_right,
-                                f_norm,
-                                0.02,
-                                face_len - 0.02,
-                                (wall_h - 0.14).max(0.05),
-                                wall_h - 0.01,
-                                [0.95, 0.14, 0.14, 1.0],
-                            );
-                            // Disegna un reticolo di mattoni sfalsati sulla faccia del muro abbattibile
-                            let rows_b = 5usize;
-                            let cols_b = (face_len / 0.45).round().max(2.0) as usize;
-                            let pad_u = 0.04_f32;
-                            let pad_v = 0.04_f32;
-                            let cell_v = (wall_h - pad_v * 2.0) / (rows_b as f32);
-                            let cell_u = (face_len - pad_u * 2.0) / (cols_b as f32);
-                            let mortar = 0.025_f32;
-                            let brick_col = [0.72, 0.28, 0.18, 1.0];
-                            for r_idx in 0..rows_b {
-                                let v0 = pad_v + (r_idx as f32) * cell_v + mortar * 0.5;
-                                let v1 = (v0 + cell_v - mortar).min(wall_h - pad_v);
-                                let stagger = if r_idx % 2 == 1 { cell_u * 0.5 } else { 0.0 };
-                                for c_idx in 0..=cols_b {
-                                    let u0 = (pad_u + (c_idx as f32) * cell_u - stagger + mortar * 0.5)
-                                        .max(pad_u);
-                                    let u1 = (pad_u + ((c_idx + 1) as f32) * cell_u - stagger - mortar * 0.5)
-                                        .min(face_len - pad_u);
-                                    if u1 - u0 > 0.05 && v1 - v0 > 0.05 {
-                                        push_face_quad(
-                                            out_solids,
-                                            sym_orig,
-                                            f_right,
-                                            f_norm,
-                                            u0,
-                                            u1,
-                                            v0,
-                                            v1,
-                                            brick_col,
-                                        );
-                                    }
-                                }
-                            }
+                            // La texture mattoni viene applicata direttamente dal fragment shader
                         }
                         WallKind::SlidingDoor { locked, .. } if face_len >= 1.0 => {
                             let cu = face_len * 0.5;
@@ -2398,18 +2324,6 @@ impl HedgeMaze {
                                 f_orig[1],
                                 f_orig[2] + f_norm[2] * 0.010,
                             ];
-                            // Riga rossa in alto per riconoscere dall'alto le porte scorrevoli
-                            push_face_quad(
-                                out_solids,
-                                sym_orig,
-                                f_right,
-                                f_norm,
-                                0.02,
-                                face_len - 0.02,
-                                (wall_h - 0.14).max(0.05),
-                                wall_h - 0.01,
-                                [0.95, 0.14, 0.14, 1.0],
-                            );
                             push_face_quad(
                                 out_solids,
                                 sym_orig,

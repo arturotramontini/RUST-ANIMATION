@@ -129,22 +129,36 @@ struct SolidVertexInput {
     @location(2) color: vec4<f32>,
 };
 
+struct SolidVertexOutput {
+    @builtin(position) clip_position: vec4<f32>,
+    @location(0) world_normal: vec3<f32>,
+    @location(1) color: vec4<f32>,
+    @location(2) world_pos: vec3<f32>,
+};
+
 @vertex
-fn vs_solid(in: SolidVertexInput) -> VertexOutput {
-    var out: VertexOutput;
+fn vs_solid(in: SolidVertexInput) -> SolidVertexOutput {
+    var out: SolidVertexOutput;
     out.clip_position = camera.view_proj * vec4<f32>(in.world_pos, 1.0);
     out.world_normal = in.world_normal;
     out.color = in.color;
+    out.world_pos = in.world_pos;
     return out;
 }
 
 @fragment
-fn fs_solid(in: VertexOutput) -> @location(0) vec4<f32> {
+fn fs_solid(in: SolidVertexOutput) -> @location(0) vec4<f32> {
     let light_dir = normalize(vec3<f32>(0.40, 0.80, 0.70));
     let n = normalize(in.world_normal);
     let ndotl = max(dot(n, light_dir), 0.0);
     let shade = 0.62 + 0.38 * ndotl;
-    return vec4<f32>(in.color.rgb * shade, in.color.a);
+    var base_rgb = in.color.rgb;
+    if (in.color.a < 0.0) {
+        let u = select(in.world_pos.z, in.world_pos.x, abs(n.z) > 0.5) * 0.55;
+        let v = (2.45 - in.world_pos.y) * 0.55;
+        base_rgb = textureSample(grass_tex, grass_sampler, vec2<f32>(u, v)).rgb;
+    }
+    return vec4<f32>(base_rgb * shade, 1.0);
 }
 
 // ============================================================================

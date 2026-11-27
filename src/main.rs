@@ -2291,6 +2291,57 @@ fn main() {
         ],
     });
 
+    let brick_img: &[u8] = include_bytes!("../assets/brick_128x128.rgba");
+    let (brick_w, brick_h) = (128u32, 128u32);
+    let brick_texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("Brick Wall Texture"),
+        size: wgpu::Extent3d {
+            width: brick_w,
+            height: brick_h,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &brick_texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        brick_img,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * brick_w),
+            rows_per_image: Some(brick_h),
+        },
+        wgpu::Extent3d {
+            width: brick_w,
+            height: brick_h,
+            depth_or_array_layers: 1,
+        },
+    );
+    let brick_texture_view = brick_texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let brick_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("Brick Texture Bind Group"),
+        layout: &grass_bind_group_layout,
+        entries: &[
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&brick_texture_view),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: wgpu::BindingResource::Sampler(&grass_sampler),
+            },
+        ],
+    });
+
     // Mesh template (cilindro + sfera snodo)
     let (template_vertices, template_indices) = build_combined_template_mesh();
     let vertex_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
@@ -2453,7 +2504,7 @@ fn main() {
 
         let solid_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("Solid Mesh Pipeline"),
-            layout: Some(&pipeline_layout),
+            layout: Some(&ground_pipeline_layout),
             vertex: wgpu::VertexState {
                 module: &shader,
                 entry_point: Some("vs_solid"),
@@ -3506,6 +3557,25 @@ fn main() {
                                         app_state.cam_dist = 14.0;
                                         app_state.cam_pan_offset = [0.0, 0.52, 0.0];
                                     }
+                                    if ui.button("🚶 Vista Personaggio").clicked() {
+                                        app_state.cam_centered_on_maze = false;
+                                        let heading = match app_state.active_target {
+                                            ControlTarget::All => app_state
+                                                .characters
+                                                .first()
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                            ControlTarget::Character(idx) => app_state
+                                                .characters
+                                                .get(idx)
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                        };
+                                        app_state.cam_yaw = heading + std::f32::consts::PI;
+                                        app_state.cam_pitch = 0.28;
+                                        app_state.cam_dist = 6.5;
+                                        app_state.cam_pan_offset = [0.0, 0.85, 0.0];
+                                    }
                                 });
 
                                 ui.separator();
@@ -4236,6 +4306,7 @@ fn main() {
                             if !solid_vertices.is_empty() {
                                 rpass.set_pipeline(solid_pipe);
                                 rpass.set_bind_group(0, &camera_bind_group, &[]);
+                                rpass.set_bind_group(1, &brick_bind_group, &[]);
                                 rpass.set_vertex_buffer(0, solid_vertex_buffer.slice(..));
                                 rpass.draw(0..solid_vertices.len() as u32, 0..1);
                             }
