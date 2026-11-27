@@ -3682,6 +3682,44 @@ fn main() {
                                 .resizable(true);
 
                             if let Some(resp) = maze_win.show(ctx, |ui| {
+                                ui.horizontal(|ui| {
+                                    ui.label("Colore Barra:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(
+                                            &mut app_state.maze.bar_color_hex,
+                                        )
+                                        .desired_width(82.0),
+                                    );
+                                    ui.label("Tappeto:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(
+                                            &mut app_state.maze.carpet_color_hex,
+                                        )
+                                        .desired_width(82.0),
+                                    );
+                                });
+                                ui.horizontal(|ui| {
+                                    if ui.button("🔨 Demolisci Muro").clicked() {
+                                        let pos = app_state.reference_world_pos();
+                                        app_state.maze.demolish_nearest_wall(pos);
+                                    }
+                                    if ui.button("🧱 Costruisci Muro").clicked() {
+                                        let pos = app_state.reference_world_pos();
+                                        let yaw = match app_state.active_target {
+                                            ControlTarget::All => app_state
+                                                .characters
+                                                .first()
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                            ControlTarget::Character(idx) => app_state
+                                                .characters
+                                                .get(idx)
+                                                .map(|c| c.heading_yaw)
+                                                .unwrap_or(0.0),
+                                        };
+                                        app_state.maze.build_standard_wall_ahead(pos, yaw);
+                                    }
+                                });
                                 ui.checkbox(
                                     &mut app_state.maze.enabled,
                                     "Mostra Labirinto e Blocca Ostacoli",

@@ -276,6 +276,20 @@ pub struct HedgeMaze {
     /// Numero di chiavi attualmente possedute dal giocatore
     #[serde(default)]
     pub keys_collected: usize,
+    /// Colore barra superiore porte/muri abbattibili in formato #RRGGBBAA
+    #[serde(default = "default_bar_color_hex")]
+    pub bar_color_hex: String,
+    /// Colore tappeto stanze in formato #RRGGBBAA
+    #[serde(default = "default_carpet_color_hex")]
+    pub carpet_color_hex: String,
+}
+
+fn default_bar_color_hex() -> String {
+    "#297AF5FF".to_string()
+}
+
+fn default_carpet_color_hex() -> String {
+    "#C41E1EFF".to_string()
 }
 
 fn default_one() -> usize {
@@ -313,6 +327,8 @@ impl Default for HedgeMaze {
             closed_rooms: Vec::new(),
             keys: Vec::new(),
             keys_collected: 0,
+            bar_color_hex: default_bar_color_hex(),
+            carpet_color_hex: default_carpet_color_hex(),
         };
         m.generate((0.0, 0.0), 12345);
         m
@@ -1136,6 +1152,132 @@ impl HedgeMaze {
                 }
             }
         }
+    }
+
+    /// Demolisce il muro più vicino entro 2.1m da `pos` (aggiornando la griglia di pathfinding)
+    pub fn demolish_nearest_wall(&mut self, pos: (f64, f64)) -> bool {
+        if !self.enabled {
+            return false;
+        }
+        let max_d2 = 2.1 * 2.1;
+        let mut best_idx: Option<usize> = None;
+        let mut best_d2 = max_d2;
+        for (idx, w) in self.walls.iter().enumerate() {
+            let d2 = w.dist_sq_to_point(pos.0, pos.1);
+            if d2 < best_d2 {
+                best_d2 = d2;
+                best_idx = Some(idx);
+            }
+        }
+        let Some(idx) = best_idx else {
+            return false;
+        };
+        let removed = self.walls.remove(idx);
+        if let Some((is_h, er, ec)) = removed.grid_edge {
+            if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                self.h_walls[er][ec] = false;
+            } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                self.v_walls[er][ec] = false;
+            }
+        }
+        true
+    }
+
+    /// Costruisce un muro standard sul bordo della cella davanti al personaggio (`pos`, `yaw`)
+    pub fn build_standard_wall_ahead(&mut self, pos: (f64, f64), yaw: f32) -> bool {
+        if !self.enabled || self.rows == 0 || self.cols == 0 {
+            return false;
+        }
+        let (r, c) = self.world_to_clamped_cell(pos.0, pos.1);
+        let (s, cs) = (yaw as f64).sin_cos();
+        let (is_h, er, ec) = if s.abs() >= cs.abs() {
+            if s > 0.0 {
+                (false, r, c + 1)
+            } else {
+                (false, r, c)
+            }
+        } else if cs > 0.0 {
+            (true, r + 1, c)
+        } else {
+            (true, r, c)
+        };
+
+        if is_h {
+            if er >= self.h_walls.len() || ec >= self.h_walls[er].len() || self.h_walls[er][ec] {
+                return false;
+            }
+            self.h_walls[er][ec] = true;
+            let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
+            let max_x = min_x + CELL_PITCH_M + WALL_THICKNESS_M;
+            let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
+            let max_z = min_z + WALL_THICKNESS_M;
+            let wall_id = self.walls.len() + 1;
+            self.walls.push(HedgeWallBox {
+                min_x,
+                max_x,
+                min_z,
+                max_z,
+                height: 2.2,
+                wall_id,
+                material: WallMaterial::Hedge,
+                painting: None,
+                kind: WallKind::Solid,
+                grid_edge: Some((true, er, ec)),
+            });
+            true
+        } else {
+            if er >= self.v_walls.len() || ec >= self.v_walls[er].len() || self.v_walls[er][ec] {
+                return false;
+            }
+            self.v_walls[er][ec] = true;
+            let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
+            let max_x = min_x + WALL_THICKNESS_M;
+            let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
+            let max_z = min_z + CELL_PITCH_M + WALL_THICKNESS_M;
+            let wall_id = self.walls.len() + 1;
+            self.walls.push(HedgeWallBox {
+                min_x,
+                max_x,
+                min_z,
+                max_z,
+                height: 2.2,
+                wall_id,
+                material: WallMaterial::Hedge,
+                painting: None,
+                kind: WallKind::Solid,
+                grid_edge: Some((false, er, ec)),
+            });
+            true
+        }
+    }
+
+    /// Converte una stringa esadecimale `#RRGGBBAA` (o `#RRGGBB`) in `[f32; 4]`
+    pub fn parse_hex_rgba(s: &str, fallback: [f32; 4]) -> [f32; 4] {
+        let hex = s.trim().trim_start_matches('#');
+        if hex.len() == 8 {
+            if let (Ok(r), Ok(g), Ok(b), Ok(a)) = (
+                u8::from_str_radix(&hex[0..2], 16),
+                u8::from_str_radix(&hex[2..4], 16),
+                u8::from_str_radix(&hex[4..6], 16),
+                u8::from_str_radix(&hex[6..8], 16),
+            ) {
+                return [
+                    r as f32 / 255.0,
+                    g as f32 / 255.0,
+                    b as f32 / 255.0,
+                    a as f32 / 255.0,
+                ];
+            }
+        } else if hex.len() == 6 {
+            if let (Ok(r), Ok(g), Ok(b)) = (
+                u8::from_str_radix(&hex[0..2], 16),
+                u8::from_str_radix(&hex[2..4], 16),
+                u8::from_str_radix(&hex[4..6], 16),
+            ) {
+                return [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0];
+            }
+        }
+        fallback
     }
 
     /// Restituisce un eventuale messaggio di avviso se il personaggio è vicino a una porta
@@ -1988,7 +2130,8 @@ impl HedgeMaze {
             let z_out1 = rz1 - pad;
 
             if x_out1 > x_out0 && z_out1 > z_out0 {
-                // Tappeto rosso
+                // Tappeto
+                let carpet_col = Self::parse_hex_rgba(&self.carpet_color_hex, carpet_red);
                 push_quad(
                     out_solids,
                     [x_out0, y_carpet, z_out1],
@@ -1996,7 +2139,7 @@ impl HedgeMaze {
                     [x_out1, y_carpet, z_out0],
                     [x_out0, y_carpet, z_out0],
                     [0.0, 1.0, 0.0],
-                    carpet_red,
+                    carpet_col,
                 );
             } else {
                 // Stanza piccola: tappeto rosso semplice
@@ -2185,7 +2328,7 @@ impl HedgeMaze {
                 };
                 let by0 = y1;
                 let by1 = y1 + bar_h;
-                let bar_col = [0.16, 0.48, 0.96, 1.0];
+                let bar_col = Self::parse_hex_rgba(&self.bar_color_hex, [0.16, 0.48, 0.96, 1.0]);
                 push_quad(out_solids, [bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0], [0.0, 1.0, 0.0], bar_col);
                 push_quad(out_solids, [bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1], [0.0, 0.0, 1.0], bar_col);
                 push_quad(out_solids, [bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0], [0.0, 0.0, -1.0], bar_col);
