@@ -867,33 +867,8 @@ impl HedgeMaze {
         let mut next_wall_id = 1usize;
 
         let pick_height_and_material =
-            |rng: &mut Rng64, prev_h: &mut f32, prev_m: &mut WallMaterial| -> (f32, WallMaterial) {
-                // 35% di probabilità di mantenere lo stesso materiale del muro precedente
-                let mat = if rng.next_usize(100) < 35 {
-                    *prev_m
-                } else {
-                    WallMaterial::from_index(rng.next_usize(6))
-                };
-                // 35% di probabilità di mantenere la stessa altezza del muro precedente
-                let h = if rng.next_usize(100) < 35 {
-                    *prev_h
-                } else {
-                    let tier = rng.next_usize(100);
-                    let frac = (rng.next_usize(100) as f32) / 100.0;
-                    if tier < 25 {
-                        // Muro più basso (1.15m - 1.60m)
-                        1.15 + frac * 0.45
-                    } else if tier < 70 {
-                        // Altezza standard (2.30m - 2.65m)
-                        2.30 + frac * 0.35
-                    } else {
-                        // Muro più alto (3.10m - 4.20m)
-                        3.10 + frac * 1.10
-                    }
-                };
-                *prev_h = h;
-                *prev_m = mat;
-                (h, mat)
+            |_rng: &mut Rng64, _prev_h: &mut f32, _prev_m: &mut WallMaterial| -> (f32, WallMaterial) {
+                (2.45_f32, WallMaterial::Hedge)
             };
 
         let maybe_painting =
@@ -1232,7 +1207,7 @@ impl HedgeMaze {
                 max_x,
                 min_z,
                 max_z,
-                height: 2.2,
+                height: 2.45,
                 wall_id,
                 material: WallMaterial::Hedge,
                 painting: None,
@@ -1270,7 +1245,7 @@ impl HedgeMaze {
                 max_x,
                 min_z,
                 max_z,
-                height: 2.2,
+                height: 2.45,
                 wall_id,
                 material: WallMaterial::Hedge,
                 painting: None,
