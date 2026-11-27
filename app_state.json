@@ -1,6 +1,6 @@
 {
   "main_window_pos": [
-    456,
+    460,
     31
   ],
   "main_window_size": [
@@ -13,8 +13,8 @@
       52.59375
     ],
     "size": [
-      971.3125,
-      914.5
+      999.3125,
+      1009.875
     ],
     "open": true
   },
@@ -24,7 +24,7 @@
       43.09375
     ],
     "size": [
-      348.375,
+      376.375,
       242.6875
     ],
     "open": true
@@ -32,22 +32,22 @@
   "chars_win": {
     "pos": [
       71.75,
-      202.125
+      169.3125
     ],
     "size": [
-      288.28125,
-      858.6875
+      274.28125,
+      942.6875
     ],
     "open": true
   },
   "maze_win": {
     "pos": [
-      0.0,
-      86.5625
+      25.375,
+      552.0625
     ],
     "size": [
-      368.40625,
-      404.6875
+      396.40625,
+      383.6875
     ],
     "open": true
   },
@@ -63,12 +63,12 @@
     "actual_width_ew_m": 39.5,
     "actual_length_ns_m": 39.5,
     "start_anchor_pos": [
-      -25.483120570808655,
-      354.01108239198356
+      -47.86578974101012,
+      397.5477610244901
     ],
     "exit_pos": [
-      -25.48312057080865,
-      390.0110823919835
+      -47.86578974101012,
+      433.5477610244901
     ],
     "exits": [
       {
@@ -76,23 +76,36 @@
         "cell_c": 6,
         "side": "N",
         "world_pos": [
-          -25.48312057080865,
-          390.0110823919835
+          -47.86578974101012,
+          433.5477610244901
         ],
         "outside_pos": [
-          -25.48312057080865,
-          391.5110823919835
+          -47.86578974101012,
+          435.0477610244901
+        ]
+      },
+      {
+        "cell_r": 4,
+        "cell_c": 0,
+        "side": "W",
+        "world_pos": [
+          -65.86578974101012,
+          409.5477610244901
+        ],
+        "outside_pos": [
+          -67.36578974101012,
+          409.5477610244901
         ]
       }
     ],
     "origin_sw_pos": [
-      -45.23312057080865,
-      352.26108239198356
+      -67.61578974101012,
+      395.7977610244901
     ],
-    "seed": 12395,
-    "open_zones_count": 27,
-    "largest_room_desc": "14.5x14.5m",
-    "distinct_routes_count": 2,
+    "seed": 12397,
+    "open_zones_count": 13,
+    "largest_room_desc": "17.5x17.5m",
+    "distinct_routes_count": 3,
     "h_walls": [
       [
         true,
@@ -117,96 +130,6 @@
         false,
         false,
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false
-      ],
-      [
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        false,
-        false
-      ],
-      [
-        false,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false
-      ],
-      [
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        true,
-        false,
-        false,
-        false
-      ],
-      [
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false
-      ],
-      [
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        true,
-        false,
-        false,
-        false
-      ],
-      [
-        false,
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
         true,
         true,
         false,
@@ -215,23 +138,8 @@
         false
       ],
       [
-        true,
         false,
         false,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false
-      ],
-      [
-        false,
-        true,
         false,
         false,
         false,
@@ -256,7 +164,7 @@
         false,
         false,
         false,
-        false,
+        true,
         true
       ],
       [
@@ -270,15 +178,30 @@
         false,
         false,
         false,
-        false,
+        true,
         false,
         false
       ],
       [
         false,
         false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
         true,
         true,
+        true,
+        false
+      ],
+      [
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -288,6 +211,96 @@
         false,
         false,
         false
+      ],
+      [
+        false,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      [
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        true,
+        false
+      ],
+      [
+        false,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        true,
+        true,
+        true,
+        true,
+        false,
+        false
+      ],
+      [
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false
+      ],
+      [
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true
       ],
       [
         true,
@@ -308,11 +321,6 @@
     "v_walls": [
       [
         true,
-        false,
-        false,
-        false,
-        false,
-        false,
         true,
         false,
         false,
@@ -320,6 +328,11 @@
         false,
         false,
         false,
+        false,
+        false,
+        true,
+        false,
+        true,
         true
       ],
       [
@@ -350,102 +363,6 @@
         false,
         false,
         false,
-        true,
-        false,
-        true
-      ],
-      [
-        true,
-        true,
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-        false,
-        true,
-        false,
-        false,
-        false,
-        true
-      ],
-      [
-        true,
-        true,
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-        true,
-        true,
-        true,
-        false,
-        false,
-        true
-      ],
-      [
-        true,
-        true,
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-        true,
-        true,
-        false,
-        false,
-        false,
-        true
-      ],
-      [
-        true,
-        true,
-        false,
-        false,
-        true,
-        false,
-        true,
-        false,
-        false,
-        true,
-        false,
-        false,
-        false,
-        true
-      ],
-      [
-        true,
-        false,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        true,
-        true
-      ],
-      [
-        true,
-        false,
-        true,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
-        false,
         false,
         false,
         true
@@ -461,9 +378,25 @@
         false,
         false,
         false,
+        true,
+        false,
+        true,
+        true
+      ],
+      [
         false,
         false,
         false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
         true
       ],
       [
@@ -476,10 +409,90 @@
         false,
         false,
         false,
+        true,
+        false,
+        false,
+        true,
+        true
+      ],
+      [
+        true,
         false,
         false,
         false,
         false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        false,
+        true,
+        true
+      ],
+      [
+        true,
+        false,
+        true,
+        true,
+        false,
+        true,
+        false,
+        true,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        true,
+        false,
+        false,
+        true,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        false,
+        true
+      ],
+      [
+        true,
+        false,
+        true,
+        false,
+        true,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
+        true,
+        true
+      ],
+      [
+        true,
+        false,
+        true,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        true,
         true
       ],
       [
@@ -517,55 +530,189 @@
     ],
     "walls": [
       {
-        "min_x": -45.23312057080865,
-        "max_x": -38.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 2.5,
+        "min_x": -67.11578974101012,
+        "max_x": -64.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.412,
         "wall_id": 1,
-        "material": "Stone",
+        "material": "Hedge",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          0,
+          0
+        ]
       },
       {
-        "min_x": -39.23312057080865,
-        "max_x": -35.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 2.5,
+        "min_x": -64.11578974101012,
+        "max_x": -61.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.412,
         "wall_id": 2,
-        "material": "Stone",
+        "material": "Brick",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          0,
+          1
+        ]
       },
       {
-        "min_x": -36.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 2.531,
+        "min_x": -61.11578974101012,
+        "max_x": -58.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.3525,
         "wall_id": 3,
         "material": "Stone",
-        "painting": null,
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.18,
+            0.2,
+            0.19,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 3
+        },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          0,
+          2
+        ]
       },
       {
-        "min_x": -33.23312057080865,
-        "max_x": -29.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 3.87,
+        "min_x": -58.11578974101012,
+        "max_x": -55.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.3525,
         "wall_id": 4,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          3
+        ]
+      },
+      {
+        "min_x": -55.11578974101012,
+        "max_x": -52.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.694,
+        "wall_id": 5,
+        "material": "Brick",
+        "painting": {
+          "shape": "Star",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "accent_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          4
+        ]
+      },
+      {
+        "min_x": -52.11578974101012,
+        "max_x": -49.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.694,
+        "wall_id": 6,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          5
+        ]
+      },
+      {
+        "min_x": -46.11578974101012,
+        "max_x": -43.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.639,
+        "wall_id": 7,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          7
+        ]
+      },
+      {
+        "min_x": -43.11578974101012,
+        "max_x": -40.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.5625,
+        "wall_id": 8,
         "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          8
+        ]
+      },
+      {
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.5625,
+        "wall_id": 9,
+        "material": "Wood",
         "painting": {
           "shape": "Triangle",
           "bg_color": [
-            0.14,
-            0.16,
-            0.22,
+            0.92,
+            0.88,
+            0.78,
             1.0
           ],
           "fg_color": [
@@ -575,62 +722,115 @@
             1.0
           ],
           "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          9
+        ]
+      },
+      {
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.5275,
+        "wall_id": 10,
+        "material": "Brick",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
             0.95,
             0.42,
             0.16,
             1.0
           ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
           "face_mask": 3
         },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          0,
+          10
+        ]
       },
       {
-        "min_x": -30.23312057080865,
-        "max_x": -26.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 2.5765,
-        "wall_id": 5,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -24.23312057080865,
-        "max_x": -17.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 2.4645,
-        "wall_id": 6,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -18.23312057080865,
-        "max_x": -8.733120570808651,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
-        "height": 1.3345,
-        "wall_id": 7,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -9.233120570808651,
-        "max_x": -5.7331205708086515,
-        "min_z": 352.26108239198356,
-        "max_z": 352.76108239198356,
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
         "height": 2.552,
-        "wall_id": 8,
+        "wall_id": 11,
         "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          11
+        ]
+      },
+      {
+        "min_x": -31.11578974101012,
+        "max_x": -28.61578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.552,
+        "wall_id": 12,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          0,
+          12
+        ]
+      },
+      {
+        "min_x": -46.11578974101012,
+        "max_x": -43.61578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.552,
+        "wall_id": 13,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          1,
+          7
+        ]
+      },
+      {
+        "min_x": -43.11578974101012,
+        "max_x": -40.61578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.552,
+        "wall_id": 14,
+        "material": "Sandstone",
         "painting": {
-          "shape": "Triangle",
+          "shape": "Star",
           "bg_color": [
             0.92,
             0.88,
@@ -644,60 +844,157 @@
             1.0
           ],
           "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          1,
+          8
+        ]
+      },
+      {
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 2.552,
+        "wall_id": 15,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          3,
+          11
+        ]
+      },
+      {
+        "min_x": -31.11578974101012,
+        "max_x": -28.61578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 1.1995,
+        "wall_id": 16,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          3,
+          12
+        ]
+      },
+      {
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 1.1995,
+        "wall_id": 17,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          4,
+          10
+        ]
+      },
+      {
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 1.1995,
+        "wall_id": 18,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          5,
+          9
+        ]
+      },
+      {
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 1.1995,
+        "wall_id": 19,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          5,
+          10
+        ]
+      },
+      {
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 2.559,
+        "wall_id": 20,
+        "material": "Slate",
+        "painting": {
+          "shape": "Hexagon",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
             0.18,
             0.68,
             0.42,
             1.0
           ],
-          "face_mask": 2
+          "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 1
         },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          5,
+          11
+        ]
       },
       {
-        "min_x": -15.233120570808651,
-        "max_x": -11.733120570808651,
-        "min_z": 358.26108239198356,
-        "max_z": 358.76108239198356,
-        "height": 1.5189999,
-        "wall_id": 9,
-        "material": "Stone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -42.23312057080865,
-        "max_x": -38.73312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.643,
-        "wall_id": 10,
-        "material": "Brick",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -39.23312057080865,
-        "max_x": -36.23312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.643,
-        "wall_id": 11,
-        "material": "Brick",
+        "min_x": -64.11578974101012,
+        "max_x": -61.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.559,
+        "wall_id": 21,
+        "material": "Slate",
         "painting": {
-          "shape": "Triangle",
+          "shape": "Star",
           "bg_color": [
-            0.18,
-            0.2,
-            0.19,
+            0.88,
+            0.93,
+            0.95,
             1.0
           ],
           "fg_color": [
-            0.94,
-            0.68,
-            0.12,
+            0.18,
+            0.52,
+            0.86,
             1.0
           ],
           "accent_color": [
@@ -706,191 +1003,57 @@
             0.18,
             1.0
           ],
-          "face_mask": 1
+          "face_mask": 3
         },
         "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -35.73312057080865,
-        "max_x": -30.23312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.5485,
-        "wall_id": 12,
-        "material": "Slate",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -29.73312057080865,
-        "max_x": -24.23312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.5695,
-        "wall_id": 13,
-        "material": "Slate",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -23.73312057080865,
-        "max_x": -21.23312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.3,
-        "wall_id": 14,
-        "material": "Slate",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -20.73312057080865,
-        "max_x": -18.23312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 361.7610823919835,
-        "height": 2.45,
-        "wall_id": 15,
-        "material": "Slate",
-        "painting": null,
-        "kind": {
-          "SlidingDoor": {
-            "locked": false,
-            "open_progress": 1.0,
-            "target_open": true,
-            "slide_vertical": true
-          }
-        },
         "grid_edge": [
           true,
-          3,
-          8
+          7,
+          1
         ]
       },
       {
-        "min_x": -20.73312057080865,
-        "max_x": -15.233120570808651,
-        "min_z": 364.2610823919835,
-        "max_z": 364.7610823919835,
-        "height": 2.335,
-        "wall_id": 16,
-        "material": "Slate",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -41.73312057080865,
-        "min_z": 367.2610823919835,
-        "max_z": 367.7610823919835,
-        "height": 2.524,
-        "wall_id": 17,
-        "material": "Slate",
-        "painting": {
-          "shape": "Hexagon",
-          "bg_color": [
-            0.14,
-            0.16,
-            0.22,
-            1.0
-          ],
-          "fg_color": [
-            0.18,
-            0.68,
-            0.42,
-            1.0
-          ],
-          "accent_color": [
-            0.18,
-            0.52,
-            0.86,
-            1.0
-          ],
-          "face_mask": 1
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -20.73312057080865,
-        "max_x": -18.23312057080865,
-        "min_z": 370.2610823919835,
-        "max_z": 370.7610823919835,
-        "height": 2.524,
-        "wall_id": 18,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -17.73312057080865,
-        "max_x": -15.233120570808651,
-        "min_z": 370.2610823919835,
-        "max_z": 370.7610823919835,
-        "height": 2.45,
-        "wall_id": 19,
-        "material": "Slate",
-        "painting": null,
-        "kind": {
-          "SlidingDoor": {
-            "locked": true,
-            "open_progress": 0.0,
-            "target_open": false,
-            "slide_vertical": false
-          }
-        },
-        "grid_edge": [
-          true,
-          6,
-          9
-        ]
-      },
-      {
-        "min_x": -42.23312057080865,
-        "max_x": -35.73312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.524,
-        "wall_id": 20,
-        "material": "Wood",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -36.23312057080865,
-        "max_x": -30.23312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.524,
-        "wall_id": 21,
-        "material": "Brick",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -29.73312057080865,
-        "max_x": -27.23312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.45,
+        "min_x": -58.11578974101012,
+        "max_x": -55.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.559,
         "wall_id": 22,
         "material": "Slate",
         "painting": null,
-        "kind": {
-          "SlidingDoor": {
-            "locked": false,
-            "open_progress": 0.0,
-            "target_open": false,
-            "slide_vertical": false
-          }
-        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          7,
+          3
+        ]
+      },
+      {
+        "min_x": -55.11578974101012,
+        "max_x": -52.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 3.881,
+        "wall_id": 23,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          7,
+          4
+        ]
+      },
+      {
+        "min_x": -52.11578974101012,
+        "max_x": -49.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.6009998,
+        "wall_id": 24,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
         "grid_edge": [
           true,
           7,
@@ -898,82 +1061,45 @@
         ]
       },
       {
-        "min_x": -26.73312057080865,
-        "max_x": -18.23312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.524,
-        "wall_id": 23,
-        "material": "Brick",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -41.73312057080865,
-        "min_z": 376.2610823919835,
-        "max_z": 376.7610823919835,
-        "height": 2.524,
-        "wall_id": 24,
-        "material": "Brick",
-        "painting": {
-          "shape": "Circle",
-          "bg_color": [
-            0.18,
-            0.2,
-            0.19,
-            1.0
-          ],
-          "fg_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "accent_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "face_mask": 2
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -36.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 376.2610823919835,
-        "max_z": 376.7610823919835,
-        "height": 2.6044998,
+        "min_x": -49.11578974101012,
+        "max_x": -46.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.6009998,
         "wall_id": 25,
-        "material": "Hedge",
+        "material": "Sandstone",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          7,
+          6
+        ]
       },
       {
-        "min_x": -42.23312057080865,
-        "max_x": -38.73312057080865,
-        "min_z": 379.2610823919835,
-        "max_z": 379.7610823919835,
-        "height": 2.6325,
+        "min_x": -46.11578974101012,
+        "max_x": -43.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.6009998,
         "wall_id": 26,
-        "material": "Brick",
+        "material": "Stone",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          7,
+          7
+        ]
       },
       {
-        "min_x": -9.233120570808651,
-        "max_x": -5.7331205708086515,
-        "min_z": 382.2610823919835,
-        "max_z": 382.7610823919835,
-        "height": 2.5449998,
+        "min_x": -43.11578974101012,
+        "max_x": -40.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.4785,
         "wall_id": 27,
-        "material": "Stone",
+        "material": "Hedge",
         "painting": {
           "shape": "ConcentricRings",
           "bg_color": [
@@ -989,625 +1115,96 @@
             1.0
           ],
           "accent_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "face_mask": 3
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -39.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 388.2610823919835,
-        "max_z": 388.7610823919835,
-        "height": 2.4645,
-        "wall_id": 28,
-        "material": "Stone",
-        "painting": {
-          "shape": "Star",
-          "bg_color": [
-            0.92,
-            0.88,
-            0.78,
-            1.0
-          ],
-          "fg_color": [
-            0.18,
-            0.68,
-            0.42,
-            1.0
-          ],
-          "accent_color": [
             0.18,
             0.52,
             0.86,
             1.0
           ],
-          "face_mask": 1
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -35.73312057080865,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 2.4645,
-        "wall_id": 29,
-        "material": "Slate",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -36.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 2.398,
-        "wall_id": 30,
-        "material": "Wood",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -33.23312057080865,
-        "max_x": -29.73312057080865,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 2.398,
-        "wall_id": 31,
-        "material": "Brick",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -30.23312057080865,
-        "max_x": -26.73312057080865,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 3.133,
-        "wall_id": 32,
-        "material": "Wood",
-        "painting": {
-          "shape": "Star",
-          "bg_color": [
-            0.14,
-            0.16,
-            0.22,
-            1.0
-          ],
-          "fg_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "accent_color": [
-            0.72,
-            0.26,
-            0.76,
-            1.0
-          ],
-          "face_mask": 3
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -24.23312057080865,
-        "max_x": -14.733120570808651,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 1.1725,
-        "wall_id": 33,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -15.233120570808651,
-        "max_x": -11.733120570808651,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 3.9029999,
-        "wall_id": 34,
-        "material": "Wood",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -12.233120570808651,
-        "max_x": -8.733120570808651,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 2.475,
-        "wall_id": 35,
-        "material": "Wood",
-        "painting": {
-          "shape": "Circle",
-          "bg_color": [
-            0.18,
-            0.2,
-            0.19,
-            1.0
-          ],
-          "fg_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "accent_color": [
-            0.95,
-            0.42,
-            0.16,
-            1.0
-          ],
           "face_mask": 2
         },
         "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -9.233120570808651,
-        "max_x": -5.7331205708086515,
-        "min_z": 391.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 1.402,
-        "wall_id": 36,
-        "material": "Wood",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 355.76108239198356,
-        "height": 3.386,
-        "wall_id": 37,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 355.26108239198356,
-        "max_z": 361.7610823919835,
-        "height": 4.178,
-        "wall_id": 38,
-        "material": "Hedge",
-        "painting": {
-          "shape": "Triangle",
-          "bg_color": [
-            0.88,
-            0.93,
-            0.95,
-            1.0
-          ],
-          "fg_color": [
-            0.95,
-            0.42,
-            0.16,
-            1.0
-          ],
-          "accent_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "face_mask": 2
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 364.7610823919835,
-        "height": 4.178,
-        "wall_id": 39,
-        "material": "Hedge",
-        "painting": {
-          "shape": "Diamond",
-          "bg_color": [
-            0.14,
-            0.16,
-            0.22,
-            1.0
-          ],
-          "fg_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "accent_color": [
-            0.18,
-            0.52,
-            0.86,
-            1.0
-          ],
-          "face_mask": 1
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 364.2610823919835,
-        "max_z": 367.7610823919835,
-        "height": 4.178,
-        "wall_id": 40,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 367.2610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.4259999,
-        "wall_id": 41,
-        "material": "Stone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 376.7610823919835,
-        "height": 2.4259999,
-        "wall_id": 42,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 376.2610823919835,
-        "max_z": 379.7610823919835,
-        "height": 1.3479999,
-        "wall_id": 43,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 379.2610823919835,
-        "max_z": 382.7610823919835,
-        "height": 2.629,
-        "wall_id": 44,
-        "material": "Sandstone",
-        "painting": {
-          "shape": "Hexagon",
-          "bg_color": [
-            0.18,
-            0.2,
-            0.19,
-            1.0
-          ],
-          "fg_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "accent_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "face_mask": 2
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 382.2610823919835,
-        "max_z": 385.7610823919835,
-        "height": 2.629,
-        "wall_id": 45,
-        "material": "Sandstone",
-        "painting": {
-          "shape": "Star",
-          "bg_color": [
-            0.88,
-            0.93,
-            0.95,
-            1.0
-          ],
-          "fg_color": [
-            0.94,
-            0.68,
-            0.12,
-            1.0
-          ],
-          "accent_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "face_mask": 3
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -45.23312057080865,
-        "max_x": -44.73312057080865,
-        "min_z": 385.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 3.782,
-        "wall_id": 46,
-        "material": "Sandstone",
-        "painting": {
-          "shape": "Star",
-          "bg_color": [
-            0.18,
-            0.2,
-            0.19,
-            1.0
-          ],
-          "fg_color": [
-            0.72,
-            0.26,
-            0.76,
-            1.0
-          ],
-          "accent_color": [
-            0.18,
-            0.68,
-            0.42,
-            1.0
-          ],
-          "face_mask": 2
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -42.23312057080865,
-        "max_x": -41.73312057080865,
-        "min_z": 361.2610823919835,
-        "max_z": 364.2610823919835,
-        "height": 2.4854999,
-        "wall_id": 47,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -42.23312057080865,
-        "max_x": -41.73312057080865,
-        "min_z": 364.7610823919835,
-        "max_z": 373.7610823919835,
-        "height": 3.804,
-        "wall_id": 48,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -39.23312057080865,
-        "max_x": -38.73312057080865,
-        "min_z": 373.2610823919835,
-        "max_z": 379.7610823919835,
-        "height": 3.804,
-        "wall_id": 49,
-        "material": "Hedge",
-        "painting": {
-          "shape": "Hexagon",
-          "bg_color": [
-            0.92,
-            0.88,
-            0.78,
-            1.0
-          ],
-          "fg_color": [
-            0.95,
-            0.42,
-            0.16,
-            1.0
-          ],
-          "accent_color": [
-            0.88,
-            0.22,
-            0.18,
-            1.0
-          ],
-          "face_mask": 1
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -33.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 361.7610823919835,
-        "max_z": 367.2610823919835,
-        "height": 3.804,
-        "wall_id": 50,
-        "material": "Hedge",
-        "painting": {
-          "shape": "Diamond",
-          "bg_color": [
-            0.92,
-            0.88,
-            0.78,
-            1.0
-          ],
-          "fg_color": [
-            0.95,
-            0.42,
-            0.16,
-            1.0
-          ],
-          "accent_color": [
-            0.72,
-            0.26,
-            0.76,
-            1.0
-          ],
-          "face_mask": 2
-        },
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -33.23312057080865,
-        "max_x": -32.73312057080865,
-        "min_z": 367.7610823919835,
-        "max_z": 373.7610823919835,
-        "height": 2.629,
-        "wall_id": 51,
-        "material": "Wood",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -27.23312057080865,
-        "max_x": -26.73312057080865,
-        "min_z": 352.26108239198356,
-        "max_z": 355.76108239198356,
-        "height": 1.1635,
-        "wall_id": 52,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -27.23312057080865,
-        "max_x": -26.73312057080865,
-        "min_z": 361.7610823919835,
-        "max_z": 370.2610823919835,
-        "height": 1.1635,
-        "wall_id": 53,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -27.23312057080865,
-        "max_x": -26.73312057080865,
-        "min_z": 370.7610823919835,
-        "max_z": 373.2610823919835,
-        "height": 1.1635,
-        "wall_id": 54,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -21.23312057080865,
-        "max_x": -20.73312057080865,
-        "min_z": 364.7610823919835,
-        "max_z": 370.2610823919835,
-        "height": 1.1635,
-        "wall_id": 55,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -18.23312057080865,
-        "max_x": -17.73312057080865,
-        "min_z": 361.7610823919835,
-        "max_z": 367.2610823919835,
-        "height": 1.1635,
-        "wall_id": 56,
-        "material": "Hedge",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -18.23312057080865,
-        "max_x": -17.73312057080865,
-        "min_z": 367.7610823919835,
-        "max_z": 370.2610823919835,
-        "height": 2.45,
-        "wall_id": 57,
-        "material": "Brick",
-        "painting": null,
-        "kind": {
-          "Breakable": {
-            "broken": false
-          }
-        },
         "grid_edge": [
-          false,
-          5,
+          true,
+          7,
+          8
+        ]
+      },
+      {
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 1.231,
+        "wall_id": 28,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          7,
           9
         ]
       },
       {
-        "min_x": -18.23312057080865,
-        "max_x": -17.73312057080865,
-        "min_z": 370.7610823919835,
-        "max_z": 373.2610823919835,
-        "height": 2.4085,
-        "wall_id": 58,
-        "material": "Hedge",
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 1.231,
+        "wall_id": 29,
+        "material": "Wood",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          7,
+          10
+        ]
       },
       {
-        "min_x": -15.233120570808651,
-        "max_x": -14.733120570808651,
-        "min_z": 364.7610823919835,
-        "max_z": 367.2610823919835,
-        "height": 1.5595,
-        "wall_id": 59,
-        "material": "Hedge",
-        "painting": null,
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 3.452,
+        "wall_id": 30,
+        "material": "Wood",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 3
+        },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          8,
+          9
+        ]
       },
       {
-        "min_x": -15.233120570808651,
-        "max_x": -14.733120570808651,
-        "min_z": 367.7610823919835,
-        "max_z": 370.2610823919835,
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
         "height": 2.45,
-        "wall_id": 60,
+        "wall_id": 31,
         "material": "Slate",
         "painting": null,
         "kind": {
@@ -1619,93 +1216,994 @@
           }
         },
         "grid_edge": [
-          false,
-          5,
+          true,
+          8,
           10
         ]
       },
       {
-        "min_x": -12.233120570808651,
-        "max_x": -11.733120570808651,
-        "min_z": 355.26108239198356,
-        "max_z": 358.76108239198356,
-        "height": 1.2624999,
-        "wall_id": 61,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -12.233120570808651,
-        "max_x": -11.733120570808651,
-        "min_z": 358.26108239198356,
-        "max_z": 361.7610823919835,
-        "height": 1.2129999,
-        "wall_id": 62,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -9.233120570808651,
-        "max_x": -8.733120570808651,
-        "min_z": 373.2610823919835,
-        "max_z": 376.7610823919835,
-        "height": 1.2129999,
-        "wall_id": 63,
-        "material": "Sandstone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 352.26108239198356,
-        "max_z": 361.7610823919835,
-        "height": 1.2129999,
-        "wall_id": 64,
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 3.452,
+        "wall_id": 32,
         "material": "Stone",
-        "painting": null,
+        "painting": {
+          "shape": "Circle",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "face_mask": 2
+        },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          8,
+          11
+        ]
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 361.2610823919835,
-        "max_z": 364.7610823919835,
-        "height": 3.782,
-        "wall_id": 65,
-        "material": "Stone",
-        "painting": null,
-        "kind": "Solid",
-        "grid_edge": null
-      },
-      {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 364.2610823919835,
-        "max_z": 367.7610823919835,
-        "height": 4.013,
-        "wall_id": 66,
+        "min_x": -64.11578974101012,
+        "max_x": -61.61578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 3.3309999,
+        "wall_id": 33,
         "material": "Wood",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          true,
+          9,
+          1
+        ]
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 367.2610823919835,
-        "max_z": 376.7610823919835,
-        "height": 4.013,
-        "wall_id": 67,
+        "min_x": -58.11578974101012,
+        "max_x": -55.61578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 2.3945,
+        "wall_id": 34,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          9,
+          3
+        ]
+      },
+      {
+        "min_x": -55.11578974101012,
+        "max_x": -52.61578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 1.2355,
+        "wall_id": 35,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          9,
+          4
+        ]
+      },
+      {
+        "min_x": -52.11578974101012,
+        "max_x": -49.61578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 4.0239997,
+        "wall_id": 36,
+        "material": "Slate",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          9,
+          5
+        ]
+      },
+      {
+        "min_x": -49.11578974101012,
+        "max_x": -46.61578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 2.335,
+        "wall_id": 37,
+        "material": "Hedge",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          9,
+          6
+        ]
+      },
+      {
+        "min_x": -67.11578974101012,
+        "max_x": -64.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.629,
+        "wall_id": 38,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          0
+        ]
+      },
+      {
+        "min_x": -61.11578974101012,
+        "max_x": -58.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.468,
+        "wall_id": 39,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          2
+        ]
+      },
+      {
+        "min_x": -58.11578974101012,
+        "max_x": -55.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.5485,
+        "wall_id": 40,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          3
+        ]
+      },
+      {
+        "min_x": -52.11578974101012,
+        "max_x": -49.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 4.156,
+        "wall_id": 41,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          5
+        ]
+      },
+      {
+        "min_x": -49.11578974101012,
+        "max_x": -46.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.45,
+        "wall_id": 42,
+        "material": "Slate",
+        "painting": null,
+        "kind": {
+          "SlidingDoor": {
+            "locked": false,
+            "open_progress": 1.0,
+            "target_open": true,
+            "slide_vertical": false
+          }
+        },
+        "grid_edge": [
+          true,
+          10,
+          6
+        ]
+      },
+      {
+        "min_x": -46.11578974101012,
+        "max_x": -43.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.6395,
+        "wall_id": 43,
+        "material": "Wood",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.18,
+            0.2,
+            0.19,
+            1.0
+          ],
+          "fg_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          7
+        ]
+      },
+      {
+        "min_x": -43.11578974101012,
+        "max_x": -40.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 4.079,
+        "wall_id": 44,
+        "material": "Wood",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.14,
+            0.16,
+            0.22,
+            1.0
+          ],
+          "fg_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          8
+        ]
+      },
+      {
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.4575,
+        "wall_id": 45,
+        "material": "Slate",
+        "painting": {
+          "shape": "Circle",
+          "bg_color": [
+            0.14,
+            0.16,
+            0.22,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          9
+        ]
+      },
+      {
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.5555,
+        "wall_id": 46,
+        "material": "Stone",
+        "painting": {
+          "shape": "Hexagon",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          10,
+          10
+        ]
+      },
+      {
+        "min_x": -64.11578974101012,
+        "max_x": -61.61578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 2.4995,
+        "wall_id": 47,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          11,
+          1
+        ]
+      },
+      {
+        "min_x": -67.11578974101012,
+        "max_x": -64.61578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 48,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          12,
+          0
+        ]
+      },
+      {
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 49,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          12,
+          11
+        ]
+      },
+      {
+        "min_x": -31.11578974101012,
+        "max_x": -28.61578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 50,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          12,
+          12
+        ]
+      },
+      {
+        "min_x": -67.11578974101012,
+        "max_x": -64.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.4785,
+        "wall_id": 51,
         "material": "Sandstone",
         "painting": {
           "shape": "Hexagon",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          0
+        ]
+      },
+      {
+        "min_x": -64.11578974101012,
+        "max_x": -61.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.5065,
+        "wall_id": 52,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          1
+        ]
+      },
+      {
+        "min_x": -61.11578974101012,
+        "max_x": -58.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 1.5415,
+        "wall_id": 53,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          2
+        ]
+      },
+      {
+        "min_x": -58.11578974101012,
+        "max_x": -55.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.349,
+        "wall_id": 54,
+        "material": "Slate",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.14,
+            0.16,
+            0.22,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          3
+        ]
+      },
+      {
+        "min_x": -55.11578974101012,
+        "max_x": -52.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.76,
+        "wall_id": 55,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          4
+        ]
+      },
+      {
+        "min_x": -52.11578974101012,
+        "max_x": -49.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.76,
+        "wall_id": 56,
+        "material": "Sandstone",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          5
+        ]
+      },
+      {
+        "min_x": -46.11578974101012,
+        "max_x": -43.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 57,
+        "material": "Slate",
+        "painting": {
+          "shape": "Diamond",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          7
+        ]
+      },
+      {
+        "min_x": -43.11578974101012,
+        "max_x": -40.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 58,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          8
+        ]
+      },
+      {
+        "min_x": -40.11578974101012,
+        "max_x": -37.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 59,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          9
+        ]
+      },
+      {
+        "min_x": -37.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 60,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          10
+        ]
+      },
+      {
+        "min_x": -34.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 61,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          11
+        ]
+      },
+      {
+        "min_x": -31.11578974101012,
+        "max_x": -28.61578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 62,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          true,
+          13,
+          12
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 396.2977610244901,
+        "max_z": 398.7977610244901,
+        "height": 2.447,
+        "wall_id": 63,
+        "material": "Hedge",
+        "painting": {
+          "shape": "Hexagon",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          0,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 399.2977610244901,
+        "max_z": 401.7977610244901,
+        "height": 2.447,
+        "wall_id": 64,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          1,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 402.2977610244901,
+        "max_z": 404.7977610244901,
+        "height": 2.447,
+        "wall_id": 65,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          2,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 405.2977610244901,
+        "max_z": 407.7977610244901,
+        "height": 2.447,
+        "wall_id": 66,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          3,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 411.2977610244901,
+        "max_z": 413.7977610244901,
+        "height": 1.582,
+        "wall_id": 67,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          5,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 414.2977610244901,
+        "max_z": 416.7977610244901,
+        "height": 2.4924998,
+        "wall_id": 68,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          6,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 1.3345,
+        "wall_id": 69,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 1.3345,
+        "wall_id": 70,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          8,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 4.167,
+        "wall_id": 71,
+        "material": "Wood",
+        "painting": {
+          "shape": "Diamond",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 426.2977610244901,
+        "max_z": 428.7977610244901,
+        "height": 2.58,
+        "wall_id": 72,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          10,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 429.2977610244901,
+        "max_z": 431.7977610244901,
+        "height": 2.58,
+        "wall_id": 73,
+        "material": "Brick",
+        "painting": {
+          "shape": "Hexagon",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.95,
+            0.42,
+            0.16,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          11,
+          0
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 432.2977610244901,
+        "max_z": 434.7977610244901,
+        "height": 3.408,
+        "wall_id": 74,
+        "material": "Brick",
+        "painting": {
+          "shape": "Diamond",
           "bg_color": [
             0.95,
             0.92,
@@ -1719,42 +2217,183 @@
             1.0
           ],
           "accent_color": [
-            0.95,
-            0.42,
-            0.16,
+            0.88,
+            0.22,
+            0.18,
             1.0
           ],
           "face_mask": 1
         },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          false,
+          12,
+          0
+        ]
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 376.2610823919835,
-        "max_z": 382.7610823919835,
-        "height": 2.573,
-        "wall_id": 68,
-        "material": "Slate",
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 396.2977610244901,
+        "max_z": 398.7977610244901,
+        "height": 2.6464999,
+        "wall_id": 75,
+        "material": "Brick",
         "painting": null,
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          false,
+          0,
+          1
+        ]
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 382.2610823919835,
-        "max_z": 385.7610823919835,
-        "height": 2.573,
-        "wall_id": 69,
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.6464999,
+        "wall_id": 76,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          2
+        ]
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 2.608,
+        "wall_id": 77,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          2
+        ]
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 426.2977610244901,
+        "max_z": 428.7977610244901,
+        "height": 2.3595,
+        "wall_id": 78,
+        "material": "Brick",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.18,
+            0.2,
+            0.19,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          10,
+          2
+        ]
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.3595,
+        "wall_id": 79,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          3
+        ]
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 2.3595,
+        "wall_id": 80,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          8,
+          3
+        ]
+      },
+      {
+        "min_x": -55.61578974101012,
+        "max_x": -55.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 2.3595,
+        "wall_id": 81,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          4
+        ]
+      },
+      {
+        "min_x": -52.61578974101012,
+        "max_x": -52.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.3595,
+        "wall_id": 82,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          5
+        ]
+      },
+      {
+        "min_x": -52.61578974101012,
+        "max_x": -52.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 2.4924998,
+        "wall_id": 83,
         "material": "Hedge",
         "painting": {
-          "shape": "Hexagon",
+          "shape": "Diamond",
           "bg_color": [
+            0.95,
             0.92,
-            0.88,
-            0.78,
+            0.84,
             1.0
           ],
           "fg_color": [
@@ -1769,30 +2408,1981 @@
             0.86,
             1.0
           ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          8,
+          5
+        ]
+      },
+      {
+        "min_x": -52.61578974101012,
+        "max_x": -52.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 2.4575,
+        "wall_id": 84,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          5
+        ]
+      },
+      {
+        "min_x": -46.61578974101012,
+        "max_x": -46.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.4575,
+        "wall_id": 85,
+        "material": "Slate",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "accent_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          7
+        ]
+      },
+      {
+        "min_x": -46.61578974101012,
+        "max_x": -46.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 2.45,
+        "wall_id": 86,
+        "material": "Brick",
+        "painting": null,
+        "kind": {
+          "Breakable": {
+            "broken": true
+          }
+        },
+        "grid_edge": [
+          false,
+          8,
+          7
+        ]
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 411.2977610244901,
+        "max_z": 413.7977610244901,
+        "height": 2.342,
+        "wall_id": 87,
+        "material": "Hedge",
+        "painting": {
+          "shape": "Diamond",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "accent_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          5,
+          9
+        ]
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 414.2977610244901,
+        "max_z": 416.7977610244901,
+        "height": 2.342,
+        "wall_id": 88,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          6,
+          9
+        ]
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.45,
+        "wall_id": 89,
+        "material": "Slate",
+        "painting": null,
+        "kind": {
+          "SlidingDoor": {
+            "locked": false,
+            "open_progress": 1.0,
+            "target_open": true,
+            "slide_vertical": true
+          }
+        },
+        "grid_edge": [
+          false,
+          7,
+          9
+        ]
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 396.2977610244901,
+        "max_z": 398.7977610244901,
+        "height": 2.342,
+        "wall_id": 90,
+        "material": "Brick",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.88,
+            0.93,
+            0.95,
+            1.0
+          ],
+          "fg_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "accent_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          0,
+          10
+        ]
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 405.2977610244901,
+        "max_z": 407.7977610244901,
+        "height": 3.221,
+        "wall_id": 91,
+        "material": "Brick",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "accent_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          3,
+          10
+        ]
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 399.2977610244901,
+        "max_z": 401.7977610244901,
+        "height": 3.221,
+        "wall_id": 92,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          1,
+          11
+        ]
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 408.2977610244901,
+        "max_z": 410.7977610244901,
+        "height": 2.4645,
+        "wall_id": 93,
+        "material": "Brick",
+        "painting": {
+          "shape": "Circle",
+          "bg_color": [
+            0.18,
+            0.2,
+            0.19,
+            1.0
+          ],
+          "fg_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "accent_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "face_mask": 2
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          4,
+          11
+        ]
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.4645,
+        "wall_id": 94,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          11
+        ]
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 1.438,
+        "wall_id": 95,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          8,
+          11
+        ]
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 2.5135,
+        "wall_id": 96,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          11
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 396.2977610244901,
+        "max_z": 398.7977610244901,
+        "height": 2.4364998,
+        "wall_id": 97,
+        "material": "Hedge",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
           "face_mask": 1
         },
         "kind": "Solid",
-        "grid_edge": null
+        "grid_edge": [
+          false,
+          0,
+          12
+        ]
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 385.2610823919835,
-        "max_z": 388.7610823919835,
-        "height": 2.573,
-        "wall_id": 70,
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 405.2977610244901,
+        "max_z": 407.7977610244901,
+        "height": 2.4364998,
+        "wall_id": 98,
+        "material": "Wood",
+        "painting": {
+          "shape": "Diamond",
+          "bg_color": [
+            0.14,
+            0.16,
+            0.22,
+            1.0
+          ],
+          "fg_color": [
+            0.88,
+            0.22,
+            0.18,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          3,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 408.2977610244901,
+        "max_z": 410.7977610244901,
+        "height": 2.4364998,
+        "wall_id": 99,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          4,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 411.2977610244901,
+        "max_z": 413.7977610244901,
+        "height": 2.4364998,
+        "wall_id": 100,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          5,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 414.2977610244901,
+        "max_z": 416.7977610244901,
+        "height": 3.771,
+        "wall_id": 101,
+        "material": "Hedge",
+        "painting": {
+          "shape": "Circle",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.68,
+            0.42,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          6,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 2.419,
+        "wall_id": 102,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 3.2319999,
+        "wall_id": 103,
+        "material": "Stone",
+        "painting": {
+          "shape": "Diamond",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          12
+        ]
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 426.2977610244901,
+        "max_z": 428.7977610244901,
+        "height": 3.2319999,
+        "wall_id": 104,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          10,
+          12
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 396.2977610244901,
+        "max_z": 398.7977610244901,
+        "height": 3.2319999,
+        "wall_id": 105,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          0,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 399.2977610244901,
+        "max_z": 401.7977610244901,
+        "height": 3.2319999,
+        "wall_id": 106,
+        "material": "Slate",
+        "painting": {
+          "shape": "ConcentricRings",
+          "bg_color": [
+            0.92,
+            0.88,
+            0.78,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          1,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 402.2977610244901,
+        "max_z": 404.7977610244901,
+        "height": 2.608,
+        "wall_id": 107,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          2,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 405.2977610244901,
+        "max_z": 407.7977610244901,
+        "height": 2.608,
+        "wall_id": 108,
+        "material": "Slate",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.72,
+            0.26,
+            0.76,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 1
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          3,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 408.2977610244901,
+        "max_z": 410.7977610244901,
+        "height": 4.189,
+        "wall_id": 109,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          4,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 411.2977610244901,
+        "max_z": 413.7977610244901,
+        "height": 2.5939999,
+        "wall_id": 110,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          5,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 414.2977610244901,
+        "max_z": 416.7977610244901,
+        "height": 2.5939999,
+        "wall_id": 111,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          6,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 419.7977610244901,
+        "height": 4.112,
+        "wall_id": 112,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          7,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 420.2977610244901,
+        "max_z": 422.7977610244901,
+        "height": 3.859,
+        "wall_id": 113,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          8,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 423.2977610244901,
+        "max_z": 425.7977610244901,
+        "height": 1.537,
+        "wall_id": 114,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          9,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 426.2977610244901,
+        "max_z": 428.7977610244901,
+        "height": 2.5345,
+        "wall_id": 115,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          10,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 429.2977610244901,
+        "max_z": 431.7977610244901,
+        "height": 2.5345,
+        "wall_id": 116,
+        "material": "Slate",
+        "painting": {
+          "shape": "Triangle",
+          "bg_color": [
+            0.95,
+            0.92,
+            0.84,
+            1.0
+          ],
+          "fg_color": [
+            0.94,
+            0.68,
+            0.12,
+            1.0
+          ],
+          "accent_color": [
+            0.18,
+            0.52,
+            0.86,
+            1.0
+          ],
+          "face_mask": 3
+        },
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          11,
+          13
+        ]
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 432.2977610244901,
+        "max_z": 434.7977610244901,
+        "height": 1.4785,
+        "wall_id": 117,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": [
+          false,
+          12,
+          13
+        ]
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
         "material": "Hedge",
         "painting": null,
         "kind": "Solid",
         "grid_edge": null
       },
       {
-        "min_x": -6.2331205708086515,
-        "max_x": -5.7331205708086515,
-        "min_z": 388.2610823919835,
-        "max_z": 391.7610823919835,
-        "height": 1.1589999,
-        "wall_id": 71,
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.6464999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.412,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.3525,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -55.61578974101012,
+        "max_x": -55.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.694,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -52.61578974101012,
+        "max_x": -52.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.694,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -49.61578974101012,
+        "max_x": -49.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.694,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -46.61578974101012,
+        "max_x": -46.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.639,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -43.61578974101012,
+        "max_x": -43.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.639,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.5625,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.5625,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 395.7977610244901,
+        "max_z": 396.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.6464999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -46.61578974101012,
+        "max_x": -46.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -43.61578974101012,
+        "max_x": -43.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.342,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 3.221,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 2.4364998,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 398.7977610244901,
+        "max_z": 399.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 401.7977610244901,
+        "max_z": 402.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 401.7977610244901,
+        "max_z": 402.2977610244901,
+        "height": 3.221,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 401.7977610244901,
+        "max_z": 402.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 3.221,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 2.552,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 404.7977610244901,
+        "max_z": 405.2977610244901,
+        "height": 2.608,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 3.221,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 2.4645,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 2.4364998,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 407.7977610244901,
+        "max_z": 408.2977610244901,
+        "height": 4.189,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 1.582,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 2.342,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 1.1995,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 2.559,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 2.559,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 410.7977610244901,
+        "max_z": 411.2977610244901,
+        "height": 4.189,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 413.7977610244901,
+        "max_z": 414.2977610244901,
+        "height": 2.4924998,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 413.7977610244901,
+        "max_z": 414.2977610244901,
+        "height": 2.342,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 413.7977610244901,
+        "max_z": 414.2977610244901,
+        "height": 3.771,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 413.7977610244901,
+        "max_z": 414.2977610244901,
+        "height": 2.5939999,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.4924998,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.559,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.6464999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.559,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 2.4785,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 3.771,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 416.7977610244901,
+        "max_z": 417.2977610244901,
+        "height": 4.112,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 1.3345,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 2.6464999,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 2.3595,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 3.452,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 3.452,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 419.7977610244901,
+        "max_z": 420.2977610244901,
+        "height": 4.112,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 4.167,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 3.3309999,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 3.3309999,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 2.3945,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -55.61578974101012,
+        "max_x": -55.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 2.3945,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 422.7977610244901,
+        "max_z": 423.2977610244901,
+        "height": 3.859,
+        "wall_id": 0,
+        "material": "Hedge",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 4.167,
+        "wall_id": 0,
+        "material": "Wood",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.629,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.608,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.5485,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -55.61578974101012,
+        "max_x": -55.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.5485,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 425.7977610244901,
+        "max_z": 426.2977610244901,
+        "height": 2.5345,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 2.58,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 2.4995,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 2.4995,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 3.2319999,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 428.7977610244901,
+        "max_z": 429.2977610244901,
+        "height": 2.5345,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 3.408,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 0,
+        "material": "Stone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.4785,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 431.7977610244901,
+        "max_z": 432.2977610244901,
+        "height": 2.5345,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -67.61578974101012,
+        "max_x": -67.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.408,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -64.61578974101012,
+        "max_x": -64.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.5065,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -61.61578974101012,
+        "max_x": -61.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.5065,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -58.61578974101012,
+        "max_x": -58.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.349,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -55.61578974101012,
+        "max_x": -55.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.76,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -52.61578974101012,
+        "max_x": -52.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.76,
+        "wall_id": 0,
+        "material": "Brick",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -49.61578974101012,
+        "max_x": -49.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 3.76,
+        "wall_id": 0,
+        "material": "Sandstone",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -46.61578974101012,
+        "max_x": -46.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -43.61578974101012,
+        "max_x": -43.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -40.61578974101012,
+        "max_x": -40.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -37.61578974101012,
+        "max_x": -37.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -34.61578974101012,
+        "max_x": -34.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -31.61578974101012,
+        "max_x": -31.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
+        "material": "Slate",
+        "painting": null,
+        "kind": "Solid",
+        "grid_edge": null
+      },
+      {
+        "min_x": -28.61578974101012,
+        "max_x": -28.11578974101012,
+        "min_z": 434.7977610244901,
+        "max_z": 435.2977610244901,
+        "height": 2.447,
+        "wall_id": 0,
         "material": "Slate",
         "painting": null,
         "kind": "Solid",
@@ -1801,43 +4391,43 @@
     ],
     "closed_rooms": [
       {
-        "r0": 3,
-        "c0": 1,
-        "rh": 4,
-        "rw": 5,
-        "min_x": -41.73312057080865,
-        "max_x": -27.23312057080865,
-        "min_z": 361.7610823919835,
-        "max_z": 373.2610823919835
+        "r0": 5,
+        "c0": 9,
+        "rh": 3,
+        "rw": 3,
+        "min_x": -40.11578974101012,
+        "max_x": -31.61578974101012,
+        "min_z": 411.2977610244901,
+        "max_z": 419.7977610244901
       },
       {
-        "r0": 3,
-        "c0": 4,
-        "rh": 4,
-        "rw": 5,
-        "min_x": -32.73312057080865,
-        "max_x": -18.23312057080865,
-        "min_z": 361.7610823919835,
-        "max_z": 373.2610823919835
-      },
-      {
-        "r0": 4,
-        "c0": 8,
+        "r0": 7,
+        "c0": 3,
         "rh": 2,
-        "rw": 2,
-        "min_x": -20.73312057080865,
-        "max_x": -15.233120570808651,
-        "min_z": 364.7610823919835,
-        "max_z": 370.2610823919835
+        "rw": 4,
+        "min_x": -58.11578974101012,
+        "max_x": -46.61578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 422.7977610244901
+      },
+      {
+        "r0": 7,
+        "c0": 5,
+        "rh": 3,
+        "rw": 6,
+        "min_x": -52.11578974101012,
+        "max_x": -34.61578974101012,
+        "min_z": 417.2977610244901,
+        "max_z": 425.7977610244901
       }
     ],
     "keys": [
       {
         "pos": [
-          -7.4831205708086515,
-          363.0110823919835
+          -29.86578974101012,
+          400.5477610244901
         ],
-        "collected": false
+        "collected": true
       }
     ],
     "keys_collected": 0
@@ -1852,14 +4442,14 @@
       "kind": "Male",
       "visible": true,
       "world_pos": [
-        -28.49277633290129,
-        389.9889976714156
+        -53.86025677046634,
+        415.3670378016955
       ],
       "default_offset": [
         -0.42,
         -0.05
       ],
-      "heading_yaw": -1.5634111,
+      "heading_yaw": 0.1125576,
       "scale": 1.0,
       "anim_mode": "Run",
       "expression": "Calm",
@@ -1867,1068 +4457,812 @@
       "blocked_by_obstacle": false,
       "ariadne_trail": [
         [
-          -25.903120570808657,
-          353.96108239198355
+          -48.28578974101012,
+          397.4977610244901
         ],
         [
-          -25.87156188744004,
-          354.19025854501757
+          -48.17062233763855,
+          397.701492834548
         ],
         [
-          -25.840123738571894,
-          354.41855938798864
+          -48.057869749026175,
+          397.90095282317515
         ],
         [
-          -25.808465328813426,
-          354.64845974456796
+          -47.94392393154293,
+          398.1025236406528
         ],
         [
-          -25.777073052744885,
-          354.8764274636371
+          -47.82950390028002,
+          398.3049333450799
         ],
         [
-          -25.745812996201312,
-          355.10343501710827
+          -47.715464482170624,
+          398.5066697426126
         ],
         [
-          -25.713841525797932,
-          355.3356087902757
+          -47.60187879329787,
+          398.7076034904723
         ],
         [
-          -25.682268685956906,
-          355.5648877462641
+          -47.48871638664437,
+          398.90778844961085
         ],
         [
-          -25.650768928346473,
-          355.79363598605414
+          -47.37390171421616,
+          399.1108962765672
         ],
         [
-          -25.619237835174,
-          356.0226117817114
+          -47.26070080577876,
+          399.31114934558656
         ],
         [
-          -25.587673171207,
-          356.2518313652813
+          -47.146940765125954,
+          399.51239152276474
         ],
         [
-          -25.556148728497533,
-          356.4807588659096
+          -47.0334430300641,
+          399.71316967981863
         ],
         [
-          -25.524654347432115,
-          356.70946806174175
+          -46.91928962429059,
+          399.9151077221958
         ],
         [
-          -25.269789843031354,
-          356.99798822668845
+          -46.80552868065607,
+          400.11635149675396
         ],
         [
-          -25.046321550226434,
-          357.05711466411753
+          -46.69126849411479,
+          400.3184784349337
         ],
         [
-          -24.822724429167422,
-          357.1162751876158
+          -46.577452171840854,
+          400.51982017462876
         ],
         [
-          -24.59911250064602,
-          357.17543962895184
+          -46.46389493325127,
+          400.7207035937712
         ],
         [
-          -24.3752499029398,
-          357.23467039368296
+          -46.349987668424134,
+          400.92220621137477
         ],
         [
-          -24.151549112987716,
-          357.2938583464521
+          -46.2364938250863,
+          401.12297748394604
         ],
         [
-          -23.927990468012094,
-          357.3530086897423
+          -46.12297996777338,
+          401.3237841613563
         ],
         [
-          -23.704924391857226,
-          357.4120287065365
+          -46.00909669343238,
+          401.5252443396496
         ],
         [
-          -23.481006095439817,
-          357.47127420833084
+          -45.89534291006135,
+          401.72647544765977
         ],
         [
-          -23.257339392632606,
-          357.5304531421407
+          -45.78086759342474,
+          401.9289829522362
         ],
         [
-          -23.03424425121128,
-          357.5894808491787
+          -45.66766313241137,
+          402.12924230578324
         ],
         [
-          -22.810293166841433,
-          357.648735026185
+          -45.553728786611366,
+          402.33079282978616
         ],
         [
-          -22.67732113323595,
-          357.9084219997877
+          -45.4399884716578,
+          402.532000112087
         ],
         [
-          -22.656078374130875,
-          358.1384229206549
+          -45.3262495811261,
+          402.7332048745773
         ],
         [
-          -22.634799326220246,
-          358.36881674993157
+          -45.21201315190667,
+          402.9352897859158
         ],
         [
-          -22.613529804685577,
-          358.59910743463877
+          -45.09843879057923,
+          403.13620349528156
         ],
         [
-          -22.592258626493212,
-          358.82941605641304
+          -44.98480534965916,
+          403.3372217167922
         ],
         [
-          -22.57097129370955,
-          359.0598995881817
+          -44.63965183553049,
+          403.5389483212024
         ],
         [
-          -22.549701967868067,
-          359.2901881540675
+          -44.40978785773304,
+          403.53912037375545
         ],
         [
-          -22.52847997917817,
-          359.51996418820534
+          -44.177232801490824,
+          403.5392944405733
         ],
         [
-          -22.507201658580673,
-          359.75035014267206
+          -43.94583091320894,
+          403.53946764424813
         ],
         [
-          -22.255748514972467,
-          359.9530744689527
+          -43.71455582516018,
+          403.5396407530134
         ],
         [
-          -22.02639500641693,
-          359.92530689000995
+          -43.484743975103115,
+          403.53981276654895
         ],
         [
-          -21.796777488866134,
-          359.89750734778625
+          -43.25217523866725,
+          403.53998684360636
         ],
         [
-          -21.567076654968343,
-          359.8696977185434
+          -43.02232474292461,
+          403.5401588860681
         ],
         [
-          -21.33748084311337,
-          359.84190080420467
+          -42.79114215124812,
+          403.5403319256
         ],
         [
-          -21.107919095004043,
-          359.81410801392644
+          -42.559747008301,
+          403.540505124226
         ],
         [
-          -20.878348922895352,
-          359.78631420376377
+          -42.32880174386296,
+          403.54067798611914
         ],
         [
-          -20.648692090496773,
-          359.7585099017344
+          -42.09743339273085,
+          403.5408511646915
         ],
         [
-          -20.419243497651983,
-          359.7307308110405
+          -41.86608344266525,
+          403.5410243294907
         ],
         [
-          -20.189768409832546,
-          359.7029485126289
+          -41.634752660377266,
+          403.54119747994287
         ],
         [
-          -19.96008191811438,
-          359.67514061977806
+          -41.403594362243645,
+          403.54137050129117
         ],
         [
-          -19.730525805959953,
-          359.64734851183874
+          -41.172327751090705,
+          403.5415436037115
         ],
         [
-          -19.50145390699936,
-          359.61961502706225
+          -40.94105565235379,
+          403.54171671023914
         ],
         [
-          -19.271261787169184,
-          359.5917459183678
+          -40.70968594870883,
+          403.54188988982384
         ],
         [
-          -19.041865902048322,
-          359.5639732089405
+          -40.47711287044829,
+          403.54206397013115
         ],
         [
-          -18.81400045372479,
-          359.603789885184
+          -40.24726855146815,
+          403.5422360079696
         ],
         [
-          -18.586624198184058,
-          359.64352108102327
+          -40.01587369280718,
+          403.5424092063828
         ],
         [
-          -18.359162139149124,
-          359.6832672699647
+          -39.784825706310585,
+          403.5425821451631
         ],
         [
-          -18.130648883354823,
-          359.72319714257264
+          -39.5519904559259,
+          403.5427564217056
         ],
         [
-          -17.903231436026843,
-          359.7629355361686
+          -39.320823482757646,
+          403.5429294495471
         ],
         [
-          -17.677307874121926,
-          359.80241289171477
+          -39.089581733719854,
+          403.54310253335814
         ],
         [
-          -17.447605233050837,
-          359.84255059472815
+          -38.859751577358324,
+          403.543274560596
         ],
         [
-          -17.219863835313628,
-          359.88234559466196
+          -38.62850395307364,
+          403.5434476488046
         ],
         [
-          -16.991824022001932,
-          359.9221927390363
+          -38.39712596205697,
+          403.5436208345924
         ],
         [
-          -16.76418855691413,
-          359.9619692285464
+          -38.1658170525723,
+          403.54379396867284
         ],
         [
-          -16.447240274017442,
-          360.2135878560069
+          -37.934716464525074,
+          403.54396694682526
         ],
         [
-          -16.35565746167205,
-          360.42582844658926
+          -37.70340736551631,
+          403.54414008104754
         ],
         [
-          -16.263472824088034,
-          360.63946375022755
+          -37.47222313704083,
+          403.54431312180463
         ],
         [
-          -16.171885431361364,
-          360.85171495571467
+          -37.24102233382192,
+          403.54448617496786
         ],
         [
-          -16.080349880222805,
-          361.06384601978004
+          -37.009644049904374,
+          403.5446593609749
         ],
         [
-          -15.989186879276344,
-          361.27511370925833
+          -36.77710161424382,
+          403.5448334183463
         ],
         [
-          -15.896913367960481,
-          361.48895497526934
+          -36.54749798224742,
+          403.54500527603125
         ],
         [
-          -15.805183618212363,
-          361.7015360891479
+          -36.63366964121516,
+          403.9127388481728
         ],
         [
-          -15.713789693691682,
-          361.9133389375115
+          -36.84045613181181,
+          404.01630087322775
         ],
         [
-          -15.621715343633955,
-          362.126718652911
+          -37.04667305901323,
+          404.1195776517057
         ],
         [
-          -15.529900351693243,
-          362.3394973131723
+          -37.25423226495983,
+          404.22352666512825
         ],
         [
-          -15.438465848817096,
-          362.5513942007329
+          -37.46118072098272,
+          404.327169805093
         ],
         [
-          -15.346917239154855,
-          362.76355552755945
+          -37.66736585899337,
+          404.4304306630292
         ],
         [
-          -15.070181898772494,
-          362.887019330385
+          -37.87444217272825,
+          404.5341378362078
         ],
         [
-          -14.839704591960498,
-          362.905036101261
+          -38.08138296452899,
+          404.63777713780587
         ],
         [
-          -14.609057060433933,
-          362.9230661788687
+          -38.28802273341362,
+          404.7412656822501
         ],
         [
-          -14.378667262179793,
-          362.9410761090641
+          -38.4948161949862,
+          404.8448311984827
         ],
         [
-          -14.148211667178009,
-          362.959091182694
+          -38.701593372975246,
+          404.94838855963286
         ],
         [
-          -13.917624083608441,
-          362.9771165740763
+          -38.908389769290174,
+          405.05195554563204
         ],
         [
-          -13.687170601385656,
-          362.995131482547
+          -39.115148345172194,
+          405.1555035905456
         ],
         [
-          -13.565019856137214,
-          363.23547420036226
+          -39.322155989017176,
+          405.2591763727307
         ],
         [
-          -13.558221270455867,
-          363.46588170676335
+          -39.528533418125015,
+          405.362533533164
         ],
         [
-          -13.5513843848788,
-          363.69758721599646
+          -39.73483977408937,
+          405.4658550990155
         ],
         [
-          -13.544567281406982,
-          363.92862229968006
+          -39.941587928169824,
+          405.56939792452204
         ],
         [
-          -13.537740515683877,
-          364.15998484194535
+          -40.148358481806056,
+          405.67295196808897
         ],
         [
-          -13.53092458607345,
-          364.3909801428728
+          -40.35509853260841,
+          405.77649073534246
         ],
         [
-          -13.524107715849414,
-          364.62200732167105
+          -40.56050708079301,
+          405.87936266451067
         ],
         [
-          -13.517285744409984,
-          364.8532073832385
+          -40.76871216884142,
+          405.983635146155
         ],
         [
-          -13.510472869634079,
-          365.08409915427933
+          -40.9742381452337,
+          406.0865658852723
         ],
         [
-          -13.50364572609022,
-          365.31547450108104
+          -41.18215875584255,
+          406.19069589600554
         ],
         [
-          -13.496820176914374,
-          365.5467958139446
+          -41.38896290881246,
+          406.2942667666632
         ],
         [
-          -13.49001099395795,
-          365.7775624673565
+          -41.59575525348835,
+          406.3978317235359
         ],
         [
-          -13.513816107171369,
-          366.00593555634157
+          -41.80250900745774,
+          406.5013773535575
         ],
         [
-          -13.568141615546903,
-          366.23062844619443
+          -42.00796054461099,
+          406.6042708122977
         ],
         [
-          -13.622374283940482,
-          366.4549373454605
+          -42.21595249795907,
+          406.70843655263076
         ],
         [
-          -13.67680248356388,
-          366.6800549712051
+          -42.421690237964704,
+          406.8114733463968
         ],
         [
-          -13.731154598050512,
-          366.9048579052005
+          -42.62959844716888,
+          406.91559714630563
         ],
         [
-          -13.78549439541799,
-          367.12960989500453
+          -42.83644386369461,
+          407.01918868242063
         ],
         [
-          -13.839928322380322,
-          367.3547512092957
+          -43.04317667392529,
+          407.12272382347857
         ],
         [
-          -13.894229852458801,
-          367.57934492377007
+          -43.24988226268756,
+          407.22624533158404
         ],
         [
-          -13.94856924087525,
-          367.8040952221331
+          -43.45675758123377,
+          407.3298518431154
         ],
         [
-          -14.002863592041086,
-          368.02865924428284
+          -43.66225900130423,
+          407.43277028402883
         ],
         [
-          -14.057236994250912,
-          368.2535502253152
+          -43.87022079844155,
+          407.5369209216429
         ],
         [
-          -14.111572511804143,
-          368.47828451360374
+          -44.07559669472898,
+          407.6397764982119
         ],
         [
-          -14.165917064745734,
-          368.7030561726888
+          -44.282438406238775,
+          407.74336617879493
         ],
         [
-          -14.102256618593243,
-          369.02489013458694
+          -44.48919620414448,
+          407.84691383408534
         ],
         [
-          -13.87125618493283,
-          369.01973844855496
+          -44.69623521352975,
+          407.95060232464124
         ],
         [
-          -13.6397929794575,
-          369.01457644195756
+          -44.90409716010255,
+          408.0547029554747
         ],
         [
-          -13.52110125700359,
-          369.24343485148023
+          -45.11105767860975,
+          408.158352136527
         ],
         [
-          -13.517932202224912,
-          369.47436345079274
+          -45.31742744349543,
+          408.26170545859367
         ],
         [
-          -13.514757055038077,
-          369.7057360030757
+          -45.522979432026595,
+          408.3646492250116
         ],
         [
-          -13.511586022257,
-          369.93680873915946
+          -45.73107571893145,
+          408.4688672172803
         ],
         [
-          -13.50841334482479,
-          370.16800132075207
+          -45.937353644097875,
+          408.5721745445275
         ],
         [
-          -13.505238499072613,
-          370.39935190753175
+          -46.14468401716853,
+          408.676008954738
         ],
         [
-          -13.502064568145066,
-          370.6306358311624
+          -46.3514218341775,
+          408.77954660327157
         ],
         [
-          -13.498891781014283,
-          370.8618364064754
+          -46.557769969780985,
+          408.8828890930433
         ],
         [
-          -13.495719900788085,
-          371.09297089577217
+          -46.764985163842816,
+          408.98666581973987
         ],
         [
-          -13.492544806440973,
-          371.3243395976316
+          -46.97240867069235,
+          409.0905468728559
         ],
         [
-          -13.489375099972388,
-          371.55531568550083
+          -47.178668240239304,
+          409.19384500731144
         ],
         [
-          -13.486201132163425,
-          371.7866022966754
+          -47.3854123426807,
+          409.29738580369144
         ],
         [
-          -13.48455489976714,
-          372.01829539766635
+          -47.592570836904116,
+          409.4011341341903
         ],
         [
-          -13.484444121153448,
-          372.2494395799991
+          -47.79898126453223,
+          409.50450782081725
         ],
         [
-          -13.484333160963052,
-          372.4809626296717
+          -48.00622677656228,
+          409.6082997312436
         ],
         [
-          -13.484222442244612,
-          372.71198183807377
+          -48.21266028928967,
+          409.7116849792623
         ],
         [
-          -13.48411248977416,
-          372.9414022381901
+          -48.419937336320196,
+          409.81549268292787
         ],
         [
-          -13.484000821340073,
-          373.17440306776547
+          -48.62609395880282,
+          409.9187392598256
         ],
         [
-          -13.483889941643083,
-          373.4057581646048
+          -48.833519275795275,
+          410.0226212194905
         ],
         [
-          -13.483779191430813,
-          373.6368430861897
+          -49.04026819244657,
+          410.1261644269048
         ],
         [
-          -13.483668224361981,
-          373.8683804880074
+          -49.24629644113391,
+          410.22934671212573
         ],
         [
-          -13.483557529239139,
-          374.0993504632108
+          -49.45329340128429,
+          410.3330141437434
         ],
         [
-          -13.483447693371824,
-          374.3285275660395
+          -49.66047025112718,
+          410.4367716670339
         ],
         [
-          -13.483335862712314,
-          374.5618668857014
+          -49.867368223419454,
+          410.54038952392835
         ],
         [
-          -13.483225628089693,
-          374.79187600805193
+          -50.074042022990966,
+          410.64389511149204
         ],
         [
-          -13.713952704977618,
-          374.9167172612168
+          -50.280374229336765,
+          410.7472296236334
         ],
         [
-          -13.94531305836011,
-          374.92460134447174
+          -50.485483988398634,
+          410.8499519143677
         ],
         [
-          -14.17649169464694,
-          374.9324792353403
+          -50.693671082856156,
+          410.9542153845302
         ],
         [
-          -14.407673034390987,
-          374.9403572183347
+          -50.89905016037348,
+          411.0570725543107
         ],
         [
-          -14.638511353628624,
-          374.94822351219494
+          -51.107219669485104,
+          411.161327217447
         ],
         [
-          -14.86973265115913,
-          374.9561028568337
+          -51.314038727248835,
+          411.2649055526669
         ],
         [
-          -15.100271187986367,
-          374.9639589349873
+          -51.52176903406635,
+          411.3689402561779
         ],
         [
-          -15.331862075669695,
-          374.97185087417614
+          -51.727673314923294,
+          411.47206045630077
         ],
         [
-          -15.563191993634147,
-          374.9797339202812
+          -51.934319369240356,
+          411.57555214859144
         ],
         [
-          -15.794197582829831,
-          374.98760591421166
+          -52.14119562752033,
+          411.6791591307567
         ],
         [
-          -16.025378147697605,
-          374.99548387080057
+          -52.34827555383831,
+          411.7828681131755
         ],
         [
-          -16.256559668246116,
-          375.0033618599563
+          -52.55440693445563,
+          411.886102048538
         ],
         [
-          -16.48817152890235,
-          375.0074378840605
+          -52.760546664838586,
+          411.9893401655985
         ],
         [
-          -16.71930390230005,
-          375.00771914552917
+          -52.968255858457205,
+          412.09336429527747
         ],
         [
-          -16.950854649941117,
-          375.0080009161111
+          -53.17553807402347,
+          412.19717458742946
         ],
         [
-          -17.181285758672246,
-          375.00828132422146
+          -53.38183443953947,
+          412.30049114990254
         ],
         [
-          -17.413031423138808,
-          375.0085633319947
+          -53.58876799076853,
+          412.404126825305
         ],
         [
-          -17.644294361347228,
-          375.0088447523457
+          -53.79585972538053,
+          412.5078417215087
         ],
         [
-          -17.875748176073923,
-          375.0091264049714
+          -54.00286565151542,
+          412.61151364343675
         ],
         [
-          -18.106601802732364,
-          375.00940732723745
+          -54.20947147444326,
+          412.71498518719585
         ],
         [
-          -18.33800435121542,
-          375.00968891747806
+          -54.416159832185485,
+          412.8184980657273
         ],
         [
-          -18.56927442241825,
-          375.00997034650914
+          -54.6229058294999,
+          412.9220398110904
         ],
         [
-          -18.80046596176475,
-          375.01025167997597
+          -54.82970248000511,
+          413.02560692439215
         ],
         [
-          -19.031290582635535,
-          375.01053256694524
+          -55.03626815627382,
+          413.1290583620538
         ],
         [
-          -19.263289184117628,
-          375.01081488251367
+          -55.243089709723954,
+          413.2326379471539
         ],
         [
-          -19.494245514922632,
-          375.01095996382315
+          -55.44980296270837,
+          413.33616329362593
         ],
         [
-          -19.72541823837677,
-          375.01096943295477
+          -55.65671385248862,
+          413.4397876198077
         ],
         [
-          -19.956811903911728,
-          375.0109789111365
+          -55.863361031405105,
+          413.543279875316
         ],
         [
-          -20.187940020273636,
-          375.0109883784409
+          -56.07017241724395,
+          413.6468543683116
         ],
         [
-          -20.41952610450541,
-          375.0109978645043
+          -56.27692625594344,
+          413.75040004076743
         ],
         [
-          -20.650479238391956,
-          375.01100732464124
+          -56.48367983274991,
+          413.853945582063
         ],
         [
-          -20.88201146330727,
-          375.0110168084985
+          -56.69053343728382,
+          413.9575412188652
         ],
         [
-          -21.11291246943887,
-          375.0110262665002
+          -56.89720052006968,
+          414.06104344255374
         ],
         [
-          -21.344305945449683,
-          375.01103574467413
+          -57.10386001566076,
+          414.1645418664522
         ],
         [
-          -21.575253393611842,
-          375.0110452045782
+          -57.310763926762355,
+          414.26816269759865
         ],
         [
-          -21.80641696821856,
-          375.0110546733351
+          -57.51752180939815,
+          414.3717103953233
         ],
         [
-          -22.037830671624615,
-          375.01106415233755
+          -57.72435024909411,
+          414.4752934291669
         ],
         [
-          -22.269181272104714,
-          375.0110736287552
+          -57.931115372301576,
+          414.57884475308714
         ],
         [
-          -22.499918609060718,
-          374.9995317367462
+          -58.13800558793887,
+          414.68245872532316
         ],
         [
-          -22.73018815759366,
-          374.97641279959254
+          -58.344729100967406,
+          414.7859892101916
         ],
         [
-          -22.960113520455426,
-          374.9533284184926
+          -58.55140574284844,
+          414.88949622122993
         ],
         [
-          -23.19068103637148,
-          374.9301795655761
+          -58.75824012905646,
+          414.99308223318315
         ],
         [
-          -23.420275062451875,
-          374.9071284505084
+          -58.964973979156476,
+          415.09661789502445
         ],
         [
-          -23.647914382531084,
-          374.8721526717489
+          -59.1717061115464,
+          415.2001526966087
         ],
         [
-          -23.872789133983773,
-          374.8115675602533
+          -59.069541259558186,
+          415.4978175651604
         ],
         [
-          -24.09445756104223,
-          374.7518462874931
+          -58.84169438107723,
+          415.4561968036662
         ],
         [
-          -24.318397853371973,
-          374.69151293529814
+          -58.6144765057288,
+          415.41469094209754
         ],
         [
-          -24.54161794506274,
-          374.6313736174966
+          -58.38708848775758,
+          415.3731540005967
         ],
         [
-          -24.764795148456926,
-          374.57124585453715
+          -58.15949061563642,
+          415.3315787250639
         ],
         [
-          -24.98877144166867,
-          374.5109028030876
+          -57.93091492978583,
+          415.2898248324164
         ],
         [
-          -25.212075729507227,
-          374.4507408014011
+          -57.70462566519488,
+          415.24848860006153
         ],
         [
-          -25.43510788960671,
-          374.3906521155907
+          -57.4783207651435,
+          415.20714951157896
         ],
         [
-          -25.658128886770967,
-          374.33056643726627
+          -57.24967048670607,
+          415.16538199311276
         ],
         [
-          -25.887013270574233,
-          374.29290209564033
+          -57.022969090022094,
+          415.12397047663865
         ],
         [
-          -26.11516349075481,
-          374.25535856518127
+          -56.79421777006993,
+          415.0821845009313
         ],
         [
-          -26.34348141557266,
-          374.21778743788644
+          -56.56926024840592,
+          415.0410915378944
         ],
         [
-          -26.571482649024187,
-          374.1802684241156
+          -56.3394478950921,
+          414.9991117433523
         ],
         [
-          -26.799119452793054,
-          374.142809379504
+          -56.11148870400568,
+          414.95747046572814
         ],
         [
-          -27.02721233769164,
-          374.10527528392043
+          -55.88455215677644,
+          414.91601599433267
         ],
         [
-          -27.255442410746795,
-          374.0677186131768
+          -55.65704281780168,
+          414.8744568911389
         ],
         [
-          -27.484303214405916,
-          374.0300581518095
+          -55.42955602948286,
+          414.83290190727075
         ],
         [
-          -27.71259775458911,
-          373.992490872601
+          -55.202066402205105,
+          414.7913464048103
         ],
         [
-          -27.940521778794327,
-          373.9549845640894
+          -54.97476862075565,
+          414.7498259468039
         ],
         [
-          -28.168394945031846,
-          373.91748662457104
+          -54.746714828777755,
+          414.7081673884465
         ],
         [
-          -28.396613423524418,
-          373.8799318617844
+          -54.51978860349475,
+          414.6667148025597
         ],
         [
-          -28.509645945114112,
-          374.09297629094056
+          -54.29176059095893,
+          414.6250609533298
         ],
         [
-          -28.508081577289623,
-          374.32405160195503
+          -54.06487105180503,
+          414.5836150688937
         ],
         [
-          -28.506516865668946,
-          374.55517769566234
+          -53.92512354751209,
+          414.7931750815356
         ],
         [
-          -28.504950234330025,
-          374.78658735406816
+          -53.89919476742989,
+          415.0225615401522
         ],
         [
-          -28.503385560500686,
-          375.0177078655558
-        ],
-        [
-          -28.501823026255856,
-          375.2485123355422
-        ],
-        [
-          -28.50026141568261,
-          375.47918036849927
-        ],
-        [
-          -28.498697925165335,
-          375.71012609104093
-        ],
-        [
-          -28.49712686471677,
-          375.94218998042254
-        ],
-        [
-          -28.495560114696723,
-          376.17361716941014
-        ],
-        [
-          -28.493991484032804,
-          376.4053221513568
-        ],
-        [
-          -28.492424786150803,
-          376.6367416389488
-        ],
-        [
-          -28.490861332841664,
-          376.8676818654162
-        ],
-        [
-          -28.48929677845161,
-          377.09878473433304
-        ],
-        [
-          -28.487730905738776,
-          377.3300823348479
-        ],
-        [
-          -28.486164622744994,
-          377.5614405386271
-        ],
-        [
-          -28.484597448038972,
-          377.7929304586697
-        ],
-        [
-          -28.483788942059814,
-          378.02397902791176
-        ],
-        [
-          -28.483737202746067,
-          378.25521380631466
-        ],
-        [
-          -28.483685490684252,
-          378.48632678961235
-        ],
-        [
-          -28.483633777610464,
-          378.71744429564524
-        ],
-        [
-          -28.483581982761596,
-          378.94892727314107
-        ],
-        [
-          -28.48353027958201,
-          379.18000055974585
-        ],
-        [
-          -28.483478493592237,
-          379.4114439439256
-        ],
-        [
-          -28.48342679226697,
-          379.6425089431565
-        ],
-        [
-          -28.483375017123617,
-          379.8739038522296
-        ],
-        [
-          -28.48332325776125,
-          380.1052282324778
-        ],
-        [
-          -28.48327154990346,
-          380.3363224270413
-        ],
-        [
-          -28.483219758568545,
-          380.56778969987755
-        ],
-        [
-          -28.483168056919446,
-          380.79885614638374
-        ],
-        [
-          -28.483141364778007,
-          381.03030906996884
-        ],
-        [
-          -28.483139751321936,
-          381.26159472415833
-        ],
-        [
-          -28.48313813954563,
-          381.4926395879198
-        ],
-        [
-          -28.48313652517273,
-          381.7240566684901
-        ],
-        [
-          -28.483134912094428,
-          381.95528817046215
-        ],
-        [
-          -28.48313330043032,
-          382.18631695051545
-        ],
-        [
-          -28.483131685925688,
-          382.4177529145825
-        ],
-        [
-          -28.483130072603334,
-          382.649019400989
-        ],
-        [
-          -28.483128458100023,
-          382.8804551755319
-        ],
-        [
-          -28.48312684309328,
-          383.11196311570086
-        ],
-        [
-          -28.483125232653883,
-          383.34281633609146
-        ],
-        [
-          -28.483123620939413,
-          383.5738523352918
-        ],
-        [
-          -28.48312200681519,
-          383.8052337680931
-        ],
-        [
-          -28.48312117640273,
-          384.03613506731654
-        ],
-        [
-          -28.483121129322384,
-          384.26741465673894
-        ],
-        [
-          -28.483121082210637,
-          384.498848501587
-        ],
-        [
-          -28.48312103510693,
-          384.73024284788005
-        ],
-        [
-          -28.483120988068695,
-          384.96131556308194
-        ],
-        [
-          -28.483120940982015,
-          385.19262626892333
-        ],
-        [
-          -28.48312089387464,
-          385.42403862862506
-        ],
-        [
-          -28.483120846931442,
-          385.6546445027808
-        ],
-        [
-          -28.483120799763206,
-          385.8863558540529
-        ],
-        [
-          -28.483120752685842,
-          386.1176207898129
-        ],
-        [
-          -28.483120705571228,
-          386.3490687025215
-        ],
-        [
-          -28.483120658507733,
-          386.58026551296564
-        ],
-        [
-          -28.48312061150559,
-          386.8111609369434
-        ],
-        [
-          -28.483120587302317,
-          387.0423570754383
-        ],
-        [
-          -28.48312058601754,
-          387.27360582411325
-        ],
-        [
-          -28.483120584733033,
-          387.5048067782444
-        ],
-        [
-          -28.48312058344815,
-          387.7360747980792
-        ],
-        [
-          -28.48312058216266,
-          387.9674533363355
-        ],
-        [
-          -28.483120580878428,
-          388.19860437669826
-        ],
-        [
-          -28.483120579593898,
-          388.42980919023023
-        ],
-        [
-          -28.483120578309144,
-          388.66105456192946
-        ],
-        [
-          -28.483120577025264,
-          388.8921427922672
-        ],
-        [
-          -28.483120575739683,
-          389.1235367422825
-        ],
-        [
-          -28.483120574454066,
-          389.3549373428724
-        ],
-        [
-          -28.483120573170112,
-          389.5860386676057
-        ],
-        [
-          -28.483120571885237,
-          389.817305438304
+          -53.87327223228703,
+          415.25189275110523
         ]
       ],
       "ariadne_enabled": true,
@@ -2940,14 +5274,14 @@
       "kind": "Female",
       "visible": false,
       "world_pos": [
-        -40.121386090349276,
-        360.35298179226817
+        -47.44578974101012,
+        397.4977610244901
       ],
       "default_offset": [
         0.42,
         -0.05
       ],
-      "heading_yaw": -1.4803667,
+      "heading_yaw": 0.0,
       "scale": 1.0,
       "anim_mode": "Walk",
       "expression": "Calm",
@@ -2955,304 +5289,8 @@
       "blocked_by_obstacle": false,
       "ariadne_trail": [
         [
-          -25.063120570808653,
-          353.96108239198355
-        ],
-        [
-          -25.100985838769382,
-          354.2360563616984
-        ],
-        [
-          -25.13883225180372,
-          354.5108934087334
-        ],
-        [
-          -25.17671417659471,
-          354.7859883387633
-        ],
-        [
-          -25.214760479113483,
-          355.0622769641972
-        ],
-        [
-          -25.25240728565181,
-          355.33566448786837
-        ],
-        [
-          -25.290295707894625,
-          355.6108066017745
-        ],
-        [
-          -25.328052517956397,
-          355.8849929605564
-        ],
-        [
-          -25.3659537057036,
-          356.16022777633975
-        ],
-        [
-          -25.403832138737094,
-          356.43529734955916
-        ],
-        [
-          -25.441698058229317,
-          356.71027605063364
-        ],
-        [
-          -25.467409624472936,
-          356.98602299954126
-        ],
-        [
-          -25.46885764456242,
-          357.2648315880591
-        ],
-        [
-          -25.47029219335411,
-          357.5410463496327
-        ],
-        [
-          -25.471732415324244,
-          357.8183534516279
-        ],
-        [
-          -25.47317476989492,
-          358.09607117454664
-        ],
-        [
-          -25.474615814918145,
-          358.37353675104987
-        ],
-        [
-          -25.476057090124215,
-          358.65104664803846
-        ],
-        [
-          -25.47749862880034,
-          358.928607274788
-        ],
-        [
-          -25.478939577362247,
-          359.20605427817543
-        ],
-        [
-          -25.48038044786028,
-          359.4834862507778
-        ],
-        [
-          -25.481822306773672,
-          359.76110853751527
-        ],
-        [
-          -25.760006602987186,
-          360.01108239198356
-        ],
-        [
-          -26.03787430132608,
-          360.01108239198356
-        ],
-        [
-          -26.31521821005869,
-          360.01108239198356
-        ],
-        [
-          -26.59315134591649,
-          360.01108239198356
-        ],
-        [
-          -26.8701587838173,
-          360.01108239198356
-        ],
-        [
-          -27.148567825144333,
-          360.01108239198356
-        ],
-        [
-          -27.42473999911902,
-          360.01108239198356
-        ],
-        [
-          -27.703141886771,
-          360.01108239198356
-        ],
-        [
-          -27.980025148451105,
-          360.01108239198356
-        ],
-        [
-          -28.258709833696628,
-          360.01108239198356
-        ],
-        [
-          -28.48312057080865,
-          360.01108239198356
-        ],
-        [
-          -28.759872254488663,
-          360.01108239198356
-        ],
-        [
-          -29.038319689961856,
-          360.01108239198356
-        ],
-        [
-          -29.314654186199075,
-          360.01108239198356
-        ],
-        [
-          -29.592523724645137,
-          360.01108239198356
-        ],
-        [
-          -29.8705019534662,
-          360.01108239198356
-        ],
-        [
-          -30.14745458098388,
-          360.01108239198356
-        ],
-        [
-          -30.42497609107111,
-          360.01108239198356
-        ],
-        [
-          -30.702994781574475,
-          360.01108239198356
-        ],
-        [
-          -30.97989863591456,
-          360.01108239198356
-        ],
-        [
-          -31.257968435911366,
-          360.01108239198356
-        ],
-        [
-          -31.48312057080865,
-          360.01108239198356
-        ],
-        [
-          -31.703537783708096,
-          359.8406532245926
-        ],
-        [
-          -31.921568338892985,
-          359.67206944886493
-        ],
-        [
-          -32.14252761490583,
-          359.50122115193375
-        ],
-        [
-          -32.36153982429177,
-          359.33187834969476
-        ],
-        [
-          -32.58111751896842,
-          359.1620983076141
-        ],
-        [
-          -32.79964146100994,
-          358.9931330393974
-        ],
-        [
-          -33.02031918020693,
-          358.8225024454898
-        ],
-        [
-          -33.29049038574265,
-          358.88710814591315
-        ],
-        [
-          -33.56030263573374,
-          358.9516280097488
-        ],
-        [
-          -33.8295906389037,
-          359.01602251110177
-        ],
-        [
-          -34.09973216439999,
-          359.0806211141746
-        ],
-        [
-          -34.36991416816143,
-          359.1452293967641
-        ],
-        [
-          -34.639605868127866,
-          359.209720433624
-        ],
-        [
-          -34.91012951407759,
-          359.2744104126801
-        ],
-        [
-          -35.16879414547402,
-          359.34112116280426
-        ],
-        [
-          -35.44991535040487,
-          359.4229483632753
-        ],
-        [
-          -35.730719046102344,
-          359.5046831449204
-        ],
-        [
-          -36.011373347435125,
-          359.58637444168284
-        ],
-        [
-          -36.29214255946207,
-          359.6680991860125
-        ],
-        [
-          -36.57266939536626,
-          359.7497533808453
-        ],
-        [
-          -36.85403509677501,
-          359.83165174799444
-        ],
-        [
-          -37.134823503595904,
-          359.91338207943824
-        ],
-        [
-          -37.41559630767186,
-          359.9951078693216
-        ],
-        [
-          -37.696610720636805,
-          360.0769039853798
-        ],
-        [
-          -38.05792026913365,
-          360.16587315665475
-        ],
-        [
-          -38.38163173009406,
-          360.1952263008503
-        ],
-        [
-          -38.70530684907606,
-          360.2245761496688
-        ],
-        [
-          -39.02890981464112,
-          360.2539194558408
-        ],
-        [
-          -39.35257259254321,
-          360.2832681856087
-        ],
-        [
-          -39.67626220792321,
-          360.31261934891523
-        ],
-        [
-          -39.999804046859396,
-          360.3419571123154
+          -47.44578974101012,
+          397.4977610244901
         ]
       ],
       "ariadne_enabled": true,
@@ -3264,8 +5302,8 @@
       "kind": "Dog",
       "visible": false,
       "world_pos": [
-        -25.483120570808655,
-        354.2310823919836
+        -47.86578974101012,
+        397.76776102449014
       ],
       "default_offset": [
         0.0,
@@ -3279,8 +5317,8 @@
       "blocked_by_obstacle": false,
       "ariadne_trail": [
         [
-          -25.483120570808655,
-          354.2310823919836
+          -47.86578974101012,
+          397.76776102449014
         ]
       ],
       "ariadne_enabled": true,
@@ -3302,17 +5340,17 @@
     "show_ponytail": true
   },
   "origin_pos": [
-    -25.483120570808655,
-    354.01108239198356
+    -47.86578974101012,
+    397.5477610244901
   ],
   "origin_is_set": true,
-  "cam_yaw": 8.377593,
-  "cam_pitch": 0.5693993,
-  "cam_dist": 61.861473,
+  "cam_yaw": 3.1415927,
+  "cam_pitch": 1.5707964,
+  "cam_dist": 57.138313,
   "cam_pan_offset": [
-    -1.7725157,
-    2.698292,
-    -0.20195282
+    5.5744667,
+    0.0,
+    0.1307373
   ],
-  "cam_centered_on_maze": false
+  "cam_centered_on_maze": true
 }

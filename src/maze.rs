@@ -1134,33 +1134,45 @@ impl HedgeMaze {
             return None;
         }
         let max_d2 = 2.1 * 2.1;
-        let mut best: Option<(f64, bool, bool)> = None;
+        let mut best: Option<(f64, WallKind)> = None;
 
         for w in &self.walls {
-            if let WallKind::SlidingDoor {
-                locked,
-                target_open,
-                ..
-            } = w.kind
-            {
-                let d2 = w.dist_sq_to_point(pos.0, pos.1);
-                if d2 < max_d2 && best.map_or(true, |(bd2, _, _)| d2 < bd2) {
-                    best = Some((d2, locked, target_open));
-                }
+            let is_interactive = matches!(
+                w.kind,
+                WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
+            );
+            if !is_interactive {
+                continue;
+            }
+            let d2 = w.dist_sq_to_point(pos.0, pos.1);
+            if d2 < max_d2 && best.map_or(true, |(bd2, _)| d2 < bd2) {
+                best = Some((d2, w.kind));
             }
         }
 
-        let (_, locked, target_open) = best?;
-        if locked {
-            if self.keys_collected > 0 {
-                Some("🔑 Porta chiusa: premi [Spazio] o [F] per sbloccare (1 chiave)")
-            } else {
-                Some("🔒 Porta chiusa: serve una chiave dorata!")
+        let (_, kind) = best?;
+        match kind {
+            WallKind::Breakable { broken: false } => {
+                Some("🧱 Muro abbattibile: premi [Spazio] o [F] per abbattere")
             }
-        } else if !target_open {
-            Some("🚪 Porta scorrevole: premi [Spazio] o [F] per aprire")
-        } else {
-            None
+            WallKind::SlidingDoor {
+                locked,
+                target_open,
+                ..
+            } => {
+                if locked {
+                    if self.keys_collected > 0 {
+                        Some("🔑 Porta chiusa: premi [Spazio] o [F] per sbloccare (1 chiave)")
+                    } else {
+                        Some("🔒 Porta chiusa: serve una chiave dorata!")
+                    }
+                } else if !target_open {
+                    Some("🚪 Porta scorrevole: premi [Spazio] o [F] per aprire")
+                } else {
+                    None
+                }
+            }
+            _ => None,
         }
     }
 
@@ -2310,25 +2322,68 @@ impl HedgeMaze {
                     // Simbolo visivo per muri abbattibili e porte scorrevoli
                     match w.kind {
                         WallKind::Breakable { broken: false } if face_len >= 1.0 => {
-                            let cu = face_len * 0.5;
-                            let cv = wall_h * 0.48;
                             let sym_orig = [
                                 f_orig[0] + f_norm[0] * 0.010,
                                 f_orig[1],
                                 f_orig[2] + f_norm[2] * 0.010,
                             ];
-                            push_face_ngon(
+                            // Riga rossa in alto per riconoscere dall'alto le porte scorrevoli
+                            push_face_quad(
                                 out_solids,
                                 sym_orig,
                                 f_right,
                                 f_norm,
-                                cu,
-                                cv,
-                                0.32,
-                                4,
-                                0.0,
-                                [0.96, 0.68, 0.14, 1.0],
+                                0.02,
+                                face_len - 0.02,
+                                (wall_h - 0.14).max(0.05),
+                                wall_h - 0.01,
+                                [0.95, 0.14, 0.14, 1.0],
                             );
+                            // Riga rossa in alto per riconoscere dall'alto i muri abbattibili
+                            push_face_quad(
+                                out_solids,
+                                sym_orig,
+                                f_right,
+                                f_norm,
+                                0.02,
+                                face_len - 0.02,
+                                (wall_h - 0.14).max(0.05),
+                                wall_h - 0.01,
+                                [0.95, 0.14, 0.14, 1.0],
+                            );
+                            // Disegna un reticolo di mattoni sfalsati sulla faccia del muro abbattibile
+                            let rows_b = 5usize;
+                            let cols_b = (face_len / 0.45).round().max(2.0) as usize;
+                            let pad_u = 0.04_f32;
+                            let pad_v = 0.04_f32;
+                            let cell_v = (wall_h - pad_v * 2.0) / (rows_b as f32);
+                            let cell_u = (face_len - pad_u * 2.0) / (cols_b as f32);
+                            let mortar = 0.025_f32;
+                            let brick_col = [0.72, 0.28, 0.18, 1.0];
+                            for r_idx in 0..rows_b {
+                                let v0 = pad_v + (r_idx as f32) * cell_v + mortar * 0.5;
+                                let v1 = (v0 + cell_v - mortar).min(wall_h - pad_v);
+                                let stagger = if r_idx % 2 == 1 { cell_u * 0.5 } else { 0.0 };
+                                for c_idx in 0..=cols_b {
+                                    let u0 = (pad_u + (c_idx as f32) * cell_u - stagger + mortar * 0.5)
+                                        .max(pad_u);
+                                    let u1 = (pad_u + ((c_idx + 1) as f32) * cell_u - stagger - mortar * 0.5)
+                                        .min(face_len - pad_u);
+                                    if u1 - u0 > 0.05 && v1 - v0 > 0.05 {
+                                        push_face_quad(
+                                            out_solids,
+                                            sym_orig,
+                                            f_right,
+                                            f_norm,
+                                            u0,
+                                            u1,
+                                            v0,
+                                            v1,
+                                            brick_col,
+                                        );
+                                    }
+                                }
+                            }
                         }
                         WallKind::SlidingDoor { locked, .. } if face_len >= 1.0 => {
                             let cu = face_len * 0.5;
@@ -2343,6 +2398,18 @@ impl HedgeMaze {
                                 f_orig[1],
                                 f_orig[2] + f_norm[2] * 0.010,
                             ];
+                            // Riga rossa in alto per riconoscere dall'alto le porte scorrevoli
+                            push_face_quad(
+                                out_solids,
+                                sym_orig,
+                                f_right,
+                                f_norm,
+                                0.02,
+                                face_len - 0.02,
+                                (wall_h - 0.14).max(0.05),
+                                wall_h - 0.01,
+                                [0.95, 0.14, 0.14, 1.0],
+                            );
                             push_face_quad(
                                 out_solids,
                                 sym_orig,
