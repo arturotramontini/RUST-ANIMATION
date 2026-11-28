@@ -1126,6 +1126,33 @@ impl HedgeMaze {
         }
     }
 
+    /// Restituisce un punto calpestabile davanti al muro `wall_id` (sul lato più vicino a `from_pos`)
+    pub fn wall_target_point(&self, wall_id: usize, from_pos: (f64, f64)) -> Option<(f64, f64)> {
+        if wall_id == 0 {
+            return None;
+        }
+        let w = self.walls.iter().find(|w| w.wall_id == wall_id)?;
+        let cx = (w.min_x + w.max_x) * 0.5;
+        let cz = (w.min_z + w.max_z) * 0.5;
+        let offset = 0.65;
+        let (p_a, p_b) = if (w.max_x - w.min_x) >= (w.max_z - w.min_z) {
+            ((cx, w.min_z - offset), (cx, w.max_z + offset))
+        } else {
+            ((w.min_x - offset, cz), (w.max_x + offset, cz))
+        };
+        let d_a = (p_a.0 - from_pos.0).powi(2) + (p_a.1 - from_pos.1).powi(2);
+        let d_b = (p_b.0 - from_pos.0).powi(2) + (p_b.1 - from_pos.1).powi(2);
+        let (first, second) = if d_a <= d_b { (p_a, p_b) } else { (p_b, p_a) };
+        let rad = FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04;
+        if !self.check_collision(first.0, first.1, rad) {
+            Some(first)
+        } else if !self.check_collision(second.0, second.1, rad) {
+            Some(second)
+        } else {
+            Some(first)
+        }
+    }
+
     /// Demolisce il muro più vicino entro 2.1m da `pos` (aggiornando la griglia di pathfinding)
     pub fn demolish_nearest_wall(&mut self, pos: (f64, f64)) -> bool {
         if !self.enabled {
@@ -2113,9 +2140,9 @@ impl HedgeMaze {
         //    Il bordo dorato e il centro rosso sono tassellati in aree contigue disgiunte (senza alcuna
         //    sovrapposizione geometrica) ad una quota netta (Y = 0.035m) sopra il terreno: zero z-fighting!
         let y_carpet = 0.035_f32;
-        let border_w = 0.12_f32;
+        let _border_w = 0.12_f32;
         let pad = 0.08_f32;
-        let carpet_gold = [0.86, 0.68, 0.22, 1.0];
+        let _carpet_gold = [0.86, 0.68, 0.22, 1.0];
         let carpet_red = [0.68, 0.08, 0.11, 1.0];
 
         for room in &self.closed_rooms {

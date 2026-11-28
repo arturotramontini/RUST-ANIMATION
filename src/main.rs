@@ -123,6 +123,9 @@ pub struct AppState {
     /// che indica la direzione di movimento (molto utile quando il personaggio è piccolo/zoom-out)
     #[serde(default = "default_true")]
     pub show_direction_arrow: bool,
+    /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
+    #[serde(default)]
+    pub show_bounding_boxes: bool,
 
     // Stato globale della scena e opzioni di rendering
     pub characters: Vec<CharacterState>,
@@ -155,6 +158,8 @@ pub struct AppState {
     pub save_name: String,
     #[serde(skip)]
     pub save_status_msg: Option<String>,
+    #[serde(skip)]
+    pub goto_wall_id: String,
 }
 
 fn default_save_name() -> String {
@@ -199,6 +204,7 @@ impl Default for AppState {
             show_ariadne_threads: true,
             show_pebbles: true,
             show_direction_arrow: true,
+            show_bounding_boxes: false,
             characters: vec![
                 CharacterState {
                     name: "Uomo".to_string(),
@@ -276,6 +282,7 @@ impl Default for AppState {
             click_move_marker: None,
             save_name: default_save_name(),
             save_status_msg: None,
+            goto_wall_id: String::new(),
         }
     }
 }
@@ -2012,7 +2019,7 @@ fn append_origin_centered_ground_grid(
     line_out: &mut Vec<LineVertex>,
 ) {
     let grid_minor_color = [0.025, 0.028, 0.036, 1.0];
-    let grid_major_color = [0.075, 0.082, 0.105, 1.0];
+    let _grid_major_color = [0.075, 0.082, 0.105, 1.0];
     let axis_ew_color = [0.28, 0.11, 0.11, 1.0];
     let axis_ns_color = [0.11, 0.20, 0.32, 1.0];
     let origin_beacon_color = [0.95, 0.78, 0.32, 1.0];
@@ -2792,6 +2799,8 @@ fn main() {
     let mut arrow_left_held = false;
     let mut arrow_right_held = false;
     let mut show_help_window = false;
+    let mut overlap_check_timer = 0.0_f32;
+    let mut overlap_escape_target: Option<(usize, (f64, f64))> = None;
 
     let mut instances: Vec<GpuSegmentInstance> = Vec::with_capacity(max_instances);
     let mut solid_vertices: Vec<SolidVertex> = Vec::with_capacity(max_solid_vertices);
@@ -3282,6 +3291,79 @@ fn main() {
                             }
                         }
 
+                        // Controllo ogni 500ms della condizione di sovrapposizione:
+                        // se esiste, sceglie un personaggio alla volta e lo muove fuori dalla sovrapposizione/ostacolo
+                        overlap_check_timer += dt;
+                        if overlap_check_timer >= 0.5 {
+                            overlap_check_timer = 0.0;
+                            if overlap_escape_target.is_none() {
+                                let n_chars = app_state.characters.len();
+                                let min_sep = 0.95_f64;
+                                'find_overlap: for i in 0..n_chars {
+                                    if !app_state.characters[i].visible {
+                                        continue;
+                                    }
+                                    for j in (i + 1)..n_chars {
+                                        if !app_state.characters[j].visible {
+                                            continue;
+                                        }
+                                        let p_i = app_state.characters[i].world_pos;
+                                        let p_j = app_state.characters[j].world_pos;
+                                        let dx = p_j.0 - p_i.0;
+                                        let dz = p_j.1 - p_i.1;
+                                        let dist = (dx * dx + dz * dz).sqrt();
+                                        if dist < min_sep {
+                                            let (nx, nz) = if dist < 1e-6 {
+                                                (1.0, 0.0)
+                                            } else {
+                                                (dx / dist, dz / dist)
+                                            };
+                                            overlap_escape_target = Some((j, (nx, nz)));
+                                            break 'find_overlap;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        if let Some((esc_idx, (nx, nz))) = overlap_escape_target {
+                            if esc_idx < app_state.characters.len() && app_state.characters[esc_idx].visible {
+                                let cur_pos = app_state.characters[esc_idx].world_pos;
+                                let step = 1.2 * (dt as f64);
+                                let yaw = nx.atan2(nz);
+                                let (new_pos, blocked) = app_state.maze.resolve_movement(
+                                    cur_pos,
+                                    nx * step,
+                                    nz * step,
+                                    yaw,
+                                );
+                                if blocked {
+                                    // Se bloccato da un muro, ruota la direzione di fuga di 45°
+                                    let (s45, c45) = std::f64::consts::FRAC_PI_4.sin_cos();
+                                    overlap_escape_target = Some((
+                                        esc_idx,
+                                        (nx * c45 - nz * s45, nx * s45 + nz * c45),
+                                    ));
+                                } else {
+                                    app_state.characters[esc_idx].world_pos = new_pos;
+                                    app_state.characters[esc_idx].heading_yaw = yaw as f32;
+                                }
+                                // Verifica se è uscito dalla sovrapposizione
+                                let still_overlapping = app_state.characters.iter().enumerate().any(|(k, other)| {
+                                    k != esc_idx
+                                        && other.visible
+                                        && ((other.world_pos.0 - app_state.characters[esc_idx].world_pos.0).powi(2)
+                                            + (other.world_pos.1 - app_state.characters[esc_idx].world_pos.1).powi(2))
+                                            < 0.95_f64 * 0.95_f64
+                                });
+                                if !still_overlapping {
+                                    overlap_escape_target = None;
+                                }
+                            } else {
+                                overlap_escape_target = None;
+                            }
+                        }
+
                         // Separazione tra personaggi visibili per evitare sovrapposizioni
                         let n_chars = app_state.characters.len();
                         let min_sep = 0.95_f64;
@@ -3469,6 +3551,40 @@ fn main() {
                                     &mut instances,
                                     &mut solid_vertices,
                                 );
+
+                                if app_state.show_bounding_boxes {
+                                    let hw = 0.25 * ch.scale;
+                                    let hh = if ch.kind == CharacterKind::Dog {
+                                        0.95 * ch.scale
+                                    } else {
+                                        1.75 * ch.scale
+                                    };
+                                    let x0 = rel_x - hw;
+                                    let x1 = rel_x + hw;
+                                    let z0 = rel_z - hw;
+                                    let z1 = rel_z + hw;
+                                    let y0 = 0.0_f32;
+                                    let y1 = hh;
+                                    let bcol = ch.ariadne_color();
+                                    let edges = [
+                                        ([x0, y0, z0], [x1, y0, z0]),
+                                        ([x1, y0, z0], [x1, y0, z1]),
+                                        ([x1, y0, z1], [x0, y0, z1]),
+                                        ([x0, y0, z1], [x0, y0, z0]),
+                                        ([x0, y1, z0], [x1, y1, z0]),
+                                        ([x1, y1, z0], [x1, y1, z1]),
+                                        ([x1, y1, z1], [x0, y1, z1]),
+                                        ([x0, y1, z1], [x0, y1, z0]),
+                                        ([x0, y0, z0], [x0, y1, z0]),
+                                        ([x1, y0, z0], [x1, y1, z0]),
+                                        ([x1, y0, z1], [x1, y1, z1]),
+                                        ([x0, y0, z1], [x0, y1, z1]),
+                                    ];
+                                    for (a, b) in edges {
+                                        line_vertices.push(LineVertex { world_pos: a, color: bcol });
+                                        line_vertices.push(LineVertex { world_pos: b, color: bcol });
+                                    }
+                                }
                             }
                         }
 
@@ -3820,6 +3936,10 @@ fn main() {
                                         "🏹 Mostra Freccia Direzione",
                                     );
                                     ui.checkbox(
+                                        &mut app_state.show_bounding_boxes,
+                                        "📦 Mostra Ingombri (Box)",
+                                    );
+                                    ui.checkbox(
                                         &mut app_state.show_ariadne_threads,
                                         "Mostra Fili d'Arianna",
                                     );
@@ -3967,6 +4087,48 @@ fn main() {
                                 if let Some(msg) = &app_state.save_status_msg {
                                     ui.small(msg);
                                 }
+                                ui.horizontal(|ui| {
+                                    ui.label("Vai a Muro #:");
+                                    let resp_id = ui.add(
+                                        egui::TextEdit::singleline(&mut app_state.goto_wall_id)
+                                            .desired_width(55.0),
+                                    );
+                                    let enter_pressed = resp_id.lost_focus()
+                                        && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                    if ui.button("🎯 Vai").clicked() || enter_pressed {
+                                        if let Ok(id) = app_state.goto_wall_id.trim().parse::<usize>() {
+                                            let ref_pos = app_state.reference_world_pos();
+                                            if let Some(target_pt) =
+                                                app_state.maze.wall_target_point(id, ref_pos)
+                                            {
+                                                app_state.click_move_marker = Some(target_pt);
+                                                for idx in 0..app_state.characters.len() {
+                                                    if !app_state.characters[idx].visible {
+                                                        continue;
+                                                    }
+                                                    let should_move = match app_state.active_target
+                                                    {
+                                                        ControlTarget::All => true,
+                                                        ControlTarget::Character(a_idx) => {
+                                                            app_state.move_all_together
+                                                                || idx == a_idx
+                                                        }
+                                                    };
+                                                    if !should_move {
+                                                        continue;
+                                                    }
+                                                    let ch_pos =
+                                                        app_state.characters[idx].world_pos;
+                                                    let (path, _) = app_state
+                                                        .maze
+                                                        .compute_path_to_point(ch_pos, target_pt);
+                                                    app_state.characters[idx].auto_path =
+                                                        path.into();
+                                                }
+                                            }
+                                        }
+                                    }
+                                });
                                 ui.checkbox(
                                     &mut app_state.maze.enabled,
                                     "Mostra Labirinto e Blocca Ostacoli",

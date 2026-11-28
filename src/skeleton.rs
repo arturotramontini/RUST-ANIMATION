@@ -137,6 +137,7 @@ pub struct Joint {
     /// Matrice calcolata nello spazio del mondo (aggiornata ad ogni frame)
     pub world_matrix: Mat4,
     /// Raggio della sfera-snodo disegnata su questo nodo
+    #[allow(dead_code)]
     pub joint_radius: f32,
     /// Spessore del segmento (cilindro) che collega il padre a questo nodo
     pub bone_thickness: f32,
@@ -1460,12 +1461,12 @@ impl Skeleton {
         accent_line: [f32; 4],
         head_surface: [f32; 4],
         prop_fill: [f32; 4],
-        prop_dark_fill: [f32; 4],
+        _prop_dark_fill: [f32; 4],
         out_segments: &mut Vec<GpuSegmentInstance>,
         out_solids: &mut Vec<SolidVertex>,
     ) {
         let head_mat = self.joints[joint_idx::HEAD_CENTER].world_matrix;
-        let neck_mat = self.joints[joint_idx::NECK].world_matrix;
+        let _neck_mat = self.joints[joint_idx::NECK].world_matrix;
         let head_r = 0.062;
 
         // 1. Sfera 3D piena per il cranio del cagnolino (con Z-buffer occlusion)
