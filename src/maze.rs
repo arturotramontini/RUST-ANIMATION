@@ -212,6 +212,16 @@ pub struct MazeExit {
 }
 
 /// Configurazione e geometria persistente del Labirinto di Siepi
+/// Operazione reversibile su muri (demolizione/costruzione) per Undo fino a 4 livelli
+#[derive(Clone, Debug)]
+pub enum WallUndoOp {
+    Demolished(Vec<HedgeWallBox>),
+    Built {
+        wall_id: usize,
+        grid_edge: Option<(bool, usize, usize)>,
+    },
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct HedgeMaze {
     /// Se il labirinto è attivo e visibile nella scena
@@ -285,6 +295,9 @@ pub struct HedgeMaze {
     /// ID del muro evidenziato con barra blu scura dall'utente
     #[serde(skip)]
     pub highlighted_wall_id: Option<usize>,
+    /// Stack Undo (max 4 livelli) per demolizione/costruzione muri
+    #[serde(skip)]
+    pub wall_undo_stack: Vec<WallUndoOp>,
 }
 
 fn default_bar_color_hex() -> String {
@@ -333,6 +346,7 @@ impl Default for HedgeMaze {
             bar_color_hex: default_bar_color_hex(),
             carpet_color_hex: default_carpet_color_hex(),
             highlighted_wall_id: None,
+            wall_undo_stack: Vec::new(),
         };
         m.generate((0.0, 0.0), 12345);
         m
@@ -1214,17 +1228,22 @@ impl HedgeMaze {
             return false;
         };
         let removed = self.walls.remove(idx);
+        let mut undone_boxes = vec![removed.clone()];
         if removed.wall_id > 0 {
-            self.walls.retain(|w| {
-                if w.wall_id != 0 {
-                    return true;
-                }
-                let touches = w.min_x <= removed.max_x + 0.05
+            let mut i = 0;
+            while i < self.walls.len() {
+                let w = &self.walls[i];
+                let touches = w.wall_id == 0
+                    && w.min_x <= removed.max_x + 0.05
                     && w.max_x >= removed.min_x - 0.05
                     && w.min_z <= removed.max_z + 0.05
                     && w.max_z >= removed.min_z - 0.05;
-                !touches
-            });
+                if touches {
+                    undone_boxes.push(self.walls.remove(i));
+                } else {
+                    i += 1;
+                }
+            }
         }
         if let Some((is_h, er, ec)) = removed.grid_edge {
             if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
@@ -1232,6 +1251,10 @@ impl HedgeMaze {
             } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
                 self.v_walls[er][ec] = false;
             }
+        }
+        self.wall_undo_stack.push(WallUndoOp::Demolished(undone_boxes));
+        if self.wall_undo_stack.len() > 4 {
+            self.wall_undo_stack.remove(0);
         }
         true
     }
@@ -1278,7 +1301,7 @@ impl HedgeMaze {
             });
             let mut min_x = corner_l_x + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
             let mut max_x = corner_r_x + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
-            let wall_id = self.walls.len() + 1;
+            let wall_id = self.walls.iter().map(|w| w.wall_id).max().unwrap_or(0) + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
                 max_x,
@@ -1291,6 +1314,13 @@ impl HedgeMaze {
                 kind: WallKind::Solid,
                 grid_edge: Some((true, er, ec)),
             });
+            self.wall_undo_stack.push(WallUndoOp::Built {
+                wall_id,
+                grid_edge: Some((true, er, ec)),
+            });
+            if self.wall_undo_stack.len() > 4 {
+                self.wall_undo_stack.remove(0);
+            }
             true
         } else {
             if er >= self.v_walls.len() || ec >= self.v_walls[er].len() || self.v_walls[er][ec] {
@@ -1320,7 +1350,7 @@ impl HedgeMaze {
                 min_z = cz - 1.0;
                 max_z = cz + 1.0;
             }
-            let wall_id = self.walls.len() + 1;
+            let wall_id = self.walls.iter().map(|w| w.wall_id).max().unwrap_or(0) + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
                 max_x,
@@ -1333,8 +1363,47 @@ impl HedgeMaze {
                 kind: WallKind::Solid,
                 grid_edge: Some((false, er, ec)),
             });
+            self.wall_undo_stack.push(WallUndoOp::Built {
+                wall_id,
+                grid_edge: Some((false, er, ec)),
+            });
+            if self.wall_undo_stack.len() > 4 {
+                self.wall_undo_stack.remove(0);
+            }
             true
         }
+    }
+
+    /// Annulla l'ultima operazione di demolizione/costruzione muro (fino a 4 livelli)
+    pub fn undo_wall_op(&mut self) -> bool {
+        let Some(op) = self.wall_undo_stack.pop() else {
+            return false;
+        };
+        match op {
+            WallUndoOp::Demolished(boxes) => {
+                for b in boxes {
+                    if let Some((is_h, er, ec)) = b.grid_edge {
+                        if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                            self.h_walls[er][ec] = true;
+                        } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                            self.v_walls[er][ec] = true;
+                        }
+                    }
+                    self.walls.push(b);
+                }
+            }
+            WallUndoOp::Built { wall_id, grid_edge } => {
+                self.walls.retain(|w| w.wall_id != wall_id);
+                if let Some((is_h, er, ec)) = grid_edge {
+                    if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
+                        self.h_walls[er][ec] = false;
+                    } else if !is_h && er < self.v_walls.len() && ec < self.v_walls[er].len() {
+                        self.v_walls[er][ec] = false;
+                    }
+                }
+            }
+        }
+        true
     }
 
     /// Converte una stringa esadecimale `#RRGGBBAA` (o `#RRGGBB`) in `[f32; 4]`
@@ -2306,6 +2375,7 @@ impl HedgeMaze {
             match w.kind {
                 WallKind::Solid => {
                     if w.material == WallMaterial::Stone {
+                        top_color = [1.0, 1.0, 1.0, -2.0];
                         side_color_a = [1.0, 1.0, 1.0, -2.0];
                         side_color_b = [1.0, 1.0, 1.0, -2.0];
                     }

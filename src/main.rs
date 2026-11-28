@@ -641,6 +641,7 @@ struct TemplateVertex {
 struct CameraUniform {
     view_proj: [[f32; 4]; 4],
     camera_pos: [f32; 4],
+    ref_xz: [f32; 4],
 }
 
 #[repr(C)]
@@ -2482,6 +2483,7 @@ fn main() {
     let camera_uniform = CameraUniform {
         view_proj: Mat4::IDENTITY.to_cols_array_2d(),
         camera_pos: [0.0, 0.6, 2.0, 1.0],
+        ref_xz: [0.0, 0.0, 0.0, 0.0],
     };
     let camera_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("Camera Uniform Buffer"),
@@ -4105,6 +4107,18 @@ fn main() {
                                         };
                                         app_state.maze.build_standard_wall_ahead(pos, yaw);
                                     }
+                                    if ui
+                                        .add_enabled(
+                                            !app_state.maze.wall_undo_stack.is_empty(),
+                                            egui::Button::new(format!(
+                                                "↩ Undo ({})",
+                                                app_state.maze.wall_undo_stack.len()
+                                            )),
+                                        )
+                                        .clicked()
+                                    {
+                                        app_state.maze.undo_wall_op();
+                                    }
                                 });
                                 ui.horizontal(|ui| {
                                     ui.label("File:");
@@ -4685,6 +4699,7 @@ fn main() {
                         let cam_u = CameraUniform {
                             view_proj: view_proj.to_cols_array_2d(),
                             camera_pos: [cam_pos.x, cam_pos.y, cam_pos.z, 1.0],
+                            ref_xz: [ref_world_pos.0 as f32, ref_world_pos.1 as f32, 0.0, 0.0],
                         };
                         queue.write_buffer(&camera_buffer, 0, bytemuck::cast_slice(&[cam_u]));
 

@@ -1,6 +1,7 @@
 struct CameraUniform {
     view_proj: mat4x4<f32>,
     camera_pos: vec4<f32>,
+    ref_xz: vec4<f32>,
 };
 
 @group(0) @binding(0)
@@ -142,7 +143,11 @@ fn vs_solid(in: SolidVertexInput) -> SolidVertexOutput {
     out.clip_position = camera.view_proj * vec4<f32>(in.world_pos, 1.0);
     out.world_normal = in.world_normal;
     out.color = in.color;
-    out.world_pos = in.world_pos;
+    out.world_pos = vec3<f32>(
+        in.world_pos.x + camera.ref_xz.x,
+        in.world_pos.y,
+        in.world_pos.z + camera.ref_xz.y,
+    );
     return out;
 }
 
@@ -154,8 +159,10 @@ fn fs_solid(in: SolidVertexOutput) -> @location(0) vec4<f32> {
     let shade = 0.62 + 0.38 * ndotl;
     var base_rgb = in.color.rgb;
     if (in.color.a < 0.0) {
-        let u = select(in.world_pos.z, in.world_pos.x, abs(n.z) > 0.5) * 0.55;
-        let v_raw = (2.45 - in.world_pos.y) * 0.55;
+        let wx = in.world_pos.x;
+        let wz = in.world_pos.z;
+        let u = select(wz, wx, abs(n.z) > 0.5 || abs(n.y) > 0.5) * 0.55;
+        let v_raw = select(2.45 - in.world_pos.y, wz, abs(n.y) > 0.5) * 0.55;
         let v_base = select(0.0, 0.5, in.color.a < -1.5);
         let v = fract(v_raw) * 0.5 + v_base;
         base_rgb = textureSample(grass_tex, grass_sampler, vec2<f32>(u, v)).rgb;
