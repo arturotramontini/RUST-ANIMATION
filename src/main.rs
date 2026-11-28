@@ -3116,10 +3116,10 @@ fn main() {
                                 }
                                 app_state.characters[idx].auto_path.clear();
 
-                                let kind_mult = if app_state.characters[idx].kind == CharacterKind::Female {
-                                    1.20
-                                } else {
-                                    1.0
+                                let kind_mult = match app_state.characters[idx].kind {
+                                    CharacterKind::Male => 1.0,
+                                    CharacterKind::Female => 1.1,
+                                    CharacterKind::Dog => 1.2,
                                 };
                                 let speed_mps =
                                     app_state.characters[idx].anim_mode.ground_speed_mps() as f64
@@ -3200,10 +3200,10 @@ fn main() {
                                     let yaw = wx.atan2(wz);
                                     app_state.characters[idx].heading_yaw = yaw as f32;
 
-                                    let kind_mult = if app_state.characters[idx].kind == CharacterKind::Female {
-                                        1.20
-                                    } else {
-                                        1.0
+                                    let kind_mult = match app_state.characters[idx].kind {
+                                        CharacterKind::Male => 1.0,
+                                        CharacterKind::Female => 1.1,
+                                        CharacterKind::Dog => 1.2,
                                     };
                                     let speed_mps =
                                         app_state.characters[idx].anim_mode.ground_speed_mps()
