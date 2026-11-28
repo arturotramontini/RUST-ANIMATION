@@ -762,6 +762,7 @@ impl Skeleton {
         //   e fa risaltare gli occhi/bocca chiari sulla parte anteriore!)
         // - prop_fill: riempimento superfici piene di cappello, fiocco, sciarpa, gonna, coda, piedi
         let line_light = [0.90, 0.91, 0.94, 1.0];
+        let seg_start_idx = out_segments.len();
         let accent_line = [0.70, 0.72, 0.78, 1.0];
         let head_surface = [0.24, 0.26, 0.31, 1.0];
         let prop_fill = [0.34, 0.37, 0.44, 1.0];
@@ -785,7 +786,7 @@ impl Skeleton {
                             start_pos.x,
                             start_pos.y,
                             start_pos.z,
-                            self.joints[parent_idx].joint_radius * s_dot,
+                            0.0,
                         ],
                         end_and_thickness: [
                             end_pos.x,
@@ -798,18 +799,7 @@ impl Skeleton {
                 }
             }
 
-            if joint.joint_radius > 0.0 {
-                out_segments.push(GpuSegmentInstance {
-                    start_and_radius: [
-                        end_pos.x,
-                        end_pos.y,
-                        end_pos.z,
-                        joint.joint_radius * s_dot,
-                    ],
-                    end_and_thickness: [end_pos.x, end_pos.y, end_pos.z, 0.0],
-                    color: line_light,
-                });
-            }
+            // Sferette alle articolazioni omesse per mantenere linee pulite
 
             // Mani: triangolo palmo pieno + dita sottili (per Uomo/Donna) oppure Zampette anteriori (per il Cane)
             if i == joint_idx::HAND_L || i == joint_idx::HAND_R {
@@ -1440,6 +1430,17 @@ impl Skeleton {
             }
             CharacterKind::Dog => {}
         }
+
+        // Rimuove eventuali pallini/sferette alle estremità dei segmenti dei personaggi
+        let mut idx = seg_start_idx;
+        while idx < out_segments.len() {
+            if out_segments[idx].end_and_thickness[3] == 0.0 {
+                out_segments.remove(idx);
+            } else {
+                out_segments[idx].start_and_radius[3] = 0.0;
+                idx += 1;
+            }
+        }
     }
 
     /// Disegna la testa sferica 3D del cagnolino e le sue ancore visive:
@@ -1488,31 +1489,6 @@ impl Skeleton {
                 Self::push_local_line(out_segments, head_mat, p0_xz, p1_xz, 0.0032 * s, 0.0032 * s, accent_line);
             }
         }
-
-        // 2. ANCORA 1: Musetto geometrico a piramide quadrangolare sporgente in avanti (+Z)
-        let mz_top = Vec3::new(0.0, 0.008, head_r * 0.85);
-        let mz_bot = Vec3::new(0.0, -0.028, head_r * 0.82);
-        let mz_l = Vec3::new(0.026, -0.010, head_r * 0.82);
-        let mz_r = Vec3::new(-0.026, -0.010, head_r * 0.82);
-        let mz_tip = Vec3::new(0.0, -0.006, head_r + 0.062);
-
-        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_top, mz_l, mz_tip, prop_fill);
-        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_top, mz_tip, mz_r, prop_fill);
-        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_l, mz_bot, mz_tip, prop_dark_fill);
-        Self::push_solid_triangle_two_sided(out_solids, head_mat, mz_r, mz_tip, mz_bot, prop_dark_fill);
-
-        for (a, b) in [
-            (mz_top, mz_tip),
-            (mz_l, mz_tip),
-            (mz_r, mz_tip),
-            (mz_bot, mz_tip),
-            (mz_top, mz_l),
-            (mz_top, mz_r),
-        ] {
-            Self::push_local_line(out_segments, head_mat, a, b, 0.0042 * s, 0.0042 * s, line_light);
-        }
-        // Tartufo (pallino sulla punta del muso)
-        Self::push_local_dot(out_segments, head_mat, mz_tip, 0.011 * s_dot, line_light);
 
         // 3. ANCORA 2: Orecchie triangolari a punta / piegate ai lati della testa
         let ear_l_base1 = Vec3::new(0.032, 0.050, 0.005);
@@ -1574,13 +1550,6 @@ impl Skeleton {
                     0.0085 * s_dot,
                     line_light,
                 );
-                // Piccola linguetta geometrica che spunta sotto il musetto
-                let t0 = Vec3::new(-0.008, -0.022, head_r + 0.025);
-                let t1 = Vec3::new(0.008, -0.022, head_r + 0.025);
-                let t2 = Vec3::new(0.004, -0.045, head_r + 0.032);
-                Self::push_solid_triangle_two_sided(out_solids, head_mat, t0, t1, t2, prop_fill);
-                Self::push_local_line(out_segments, head_mat, t0, t2, 0.0035 * s, 0.0, line_light);
-                Self::push_local_line(out_segments, head_mat, t1, t2, 0.0035 * s, 0.0, line_light);
             }
             Expression::Angry => {
                 Self::push_local_line(
@@ -1620,51 +1589,15 @@ impl Skeleton {
             }
         }
 
-        // 5. ANCORA 3: Collare geometrico + medaglietta triangolare al collo
-        let col_l = Vec3::new(0.035, 0.01, 0.01);
-        let col_r = Vec3::new(-0.035, 0.01, 0.01);
-        let col_f = Vec3::new(0.0, -0.005, 0.042);
-        let col_b = Vec3::new(0.0, 0.022, -0.025);
-        let tag_tip = Vec3::new(0.0, -0.038, 0.052);
-
-        Self::push_solid_triangle_two_sided(
+        // Naso del cane: semplice pallino solido attaccato alla sfera della testa
+        Self::push_solid_sphere_mesh(
             out_solids,
-            neck_mat,
-            Vec3::new(-0.015, -0.002, 0.035),
-            Vec3::new(0.015, -0.002, 0.035),
-            tag_tip,
-            prop_fill,
+            head_mat * Mat4::from_translation(Vec3::new(0.0, -0.005, head_r)),
+            0.016,
+            8,
+            8,
+            [0.12, 0.12, 0.14, 1.0],
         );
-        for (a, b) in [
-            (col_l, col_f),
-            (col_f, col_r),
-            (col_r, col_b),
-            (col_b, col_l),
-            (col_f, tag_tip),
-        ] {
-            Self::push_local_line(out_segments, neck_mat, a, b, 0.005 * s, 0.005 * s, line_light);
-        }
-
-        // 6. ANCORA 4: Codina spigolosa a triangolo sul nodo DOG_TAIL (che scodinzola!)
-        if let Some(tail_joint) = self.joints.get(joint_idx::DOG_TAIL) {
-            let tm = tail_joint.world_matrix;
-            let t_base = Vec3::ZERO;
-            let t_mid = Vec3::new(0.0, 0.055, -0.045);
-            let t_tip = Vec3::new(0.0, 0.115, -0.075);
-            let t_back = Vec3::new(0.0, 0.045, -0.068);
-
-            Self::push_solid_triangle_two_sided(out_solids, tm, t_base, t_mid, t_back, prop_fill);
-            Self::push_solid_triangle_two_sided(out_solids, tm, t_mid, t_tip, t_back, prop_dark_fill);
-
-            for (a, b) in [
-                (t_base, t_mid),
-                (t_mid, t_tip),
-                (t_tip, t_back),
-                (t_back, t_base),
-            ] {
-                Self::push_local_line(out_segments, tm, a, b, 0.0048 * s, 0.0048 * s, line_light);
-            }
-        }
     }
 
     /// Costruisce una sfera 3D con mesh di triangoli pieni nello spazio del nodo `mat`

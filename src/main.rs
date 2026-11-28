@@ -294,11 +294,8 @@ impl AppState {
         let tan_half_fov_y = (FOV_Y_RAD * 0.5).tan(); // ~0.383864
         let tan_half_fov_x = tan_half_fov_y * aspect;
 
-        // 1. Zoom-in minimo limitato a 10 metri sulla finestra GPU (semi-ampiezza = 5,0 metri)
-        let half_window_span_m = 5.0_f32; // 2 * 5.0m = 10.0 metri sulla finestra GPU
-        let min_dist_y = half_window_span_m / tan_half_fov_y;
-        let min_dist_x = half_window_span_m / tan_half_fov_x;
-        let min_dist = min_dist_x.max(min_dist_y);
+        // 1. Zoom-in minimo limitato a 1.0 metro (distanza telecamera)
+        let min_dist = 1.0_f32;
 
         // 2. Zoom-out massimo: area inquadrata >= 1,2 volte l'intero labirinto
         let ref_pos = self.reference_world_pos();
@@ -625,6 +622,13 @@ struct HudVertex {
     pos_ndc: [f32; 2],
     /// uv.x < 0.0 => colore pieno solido; uv.x >= 0.0 => campionamento texture del Font Atlas "Courier New"
     uv: [f32; 2],
+    color: [f32; 4],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Pod, Zeroable)]
+struct LineVertex {
+    world_pos: [f32; 3],
     color: [f32; 4],
 }
 
@@ -1797,7 +1801,7 @@ fn append_ariadne_threads_and_pebbles(
     // 1. Filo di Arianna per ciascun personaggio
     if app_state.show_ariadne_threads {
         for (idx, ch) in app_state.characters.iter().enumerate() {
-            if !ch.visible || ch.ariadne_trail.is_empty() {
+            if !ch.visible || !ch.ariadne_enabled || ch.ariadne_trail.is_empty() {
                 continue;
             }
             let color = ch.ariadne_color();
@@ -2005,6 +2009,7 @@ fn append_origin_centered_ground_grid(
     half_cells: i32,
     show_grid: bool,
     out: &mut Vec<GpuSegmentInstance>,
+    line_out: &mut Vec<LineVertex>,
 ) {
     let grid_minor_color = [0.025, 0.028, 0.036, 1.0];
     let grid_major_color = [0.075, 0.082, 0.105, 1.0];
@@ -2025,46 +2030,42 @@ fn append_origin_centered_ground_grid(
         let min_z = rel_origin_z - extent;
         let max_z = rel_origin_z + extent;
 
-        // Se la finestra GPU inquadra un'area molto vasta (> 90m per lato), disegniamo le linee ogni 1.0m
-        // oltre alle suddivisioni da 0.25m così da non saturare il buffer e mantenere la griglia nitida
-        let skip_minor = half_cells > 480;
-
         for i in -half_cells..=half_cells {
-            let is_origin_axis = i == 0;
-            let is_meter_line = i.rem_euclid(4) == 0;
-            if skip_minor && !is_meter_line {
+            if i.rem_euclid(4) != 0 {
                 continue;
             }
-
+            let is_origin_axis = i == 0;
             let offset = i as f32 * step;
 
             // Linea parallela a Est-Ovest (varia lungo Z attorno a `rel_origin_z`)
             let local_z = rel_origin_z + offset;
-            let (col_ew, thick_ew) = if is_origin_axis {
-                (axis_ew_color, -0.00095)
-            } else if is_meter_line {
-                (grid_major_color, -0.00075)
+            let col_ew = if is_origin_axis {
+                axis_ew_color
             } else {
-                (grid_minor_color, -0.00060)
+                grid_minor_color
             };
-            out.push(GpuSegmentInstance {
-                start_and_radius: [min_x, 0.0, local_z, 0.0],
-                end_and_thickness: [max_x, 0.0, local_z, thick_ew],
+            line_out.push(LineVertex {
+                world_pos: [min_x, 0.002, local_z],
+                color: col_ew,
+            });
+            line_out.push(LineVertex {
+                world_pos: [max_x, 0.002, local_z],
                 color: col_ew,
             });
 
             // Linea parallela a Nord-Sud (varia lungo X attorno a `rel_origin_x`)
             let local_x = rel_origin_x + offset;
-            let (col_ns, thick_ns) = if is_origin_axis {
-                (axis_ns_color, -0.00095)
-            } else if is_meter_line {
-                (grid_major_color, -0.00075)
+            let col_ns = if is_origin_axis {
+                axis_ns_color
             } else {
-                (grid_minor_color, -0.00060)
+                grid_minor_color
             };
-            out.push(GpuSegmentInstance {
-                start_and_radius: [local_x, 0.0, min_z, 0.0],
-                end_and_thickness: [local_x, 0.0, max_z, thick_ns],
+            line_out.push(LineVertex {
+                world_pos: [local_x, 0.002, min_z],
+                color: col_ns,
+            });
+            line_out.push(LineVertex {
+                world_pos: [local_x, 0.002, max_z],
                 color: col_ns,
             });
         }
@@ -2416,6 +2417,14 @@ fn main() {
         mapped_at_creation: false,
     });
 
+    let max_line_vertices = 16384usize;
+    let line_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("Line Vertex Buffer"),
+        size: (max_line_vertices * std::mem::size_of::<LineVertex>()) as u64,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+
     let max_solid_vertices = 524_288usize;
     let solid_vertex_buffer = device.create_buffer(&wgpu::BufferDescriptor {
         label: Some("Solid Mesh Vertex Buffer"),
@@ -2709,12 +2718,54 @@ fn main() {
             cache: None,
         });
 
-        (ground_pipe, solid_pipe, instanced_pipe, hud_pipe)
+        let line_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("Line List Pipeline"),
+            layout: Some(&pipeline_layout),
+            vertex: wgpu::VertexState {
+                module: &shader,
+                entry_point: Some("vs_line"),
+                buffers: &[wgpu::VertexBufferLayout {
+                    array_stride: std::mem::size_of::<LineVertex>() as wgpu::BufferAddress,
+                    step_mode: wgpu::VertexStepMode::Vertex,
+                    attributes: &wgpu::vertex_attr_array![
+                        0 => Float32x3,
+                        1 => Float32x4,
+                    ],
+                }],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: &shader,
+                entry_point: Some("fs_line"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format: config.format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::LineList,
+                ..Default::default()
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: wgpu::TextureFormat::Depth32Float,
+                depth_write_enabled: false,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample,
+            multiview: None,
+            cache: None,
+        });
+
+        (ground_pipe, solid_pipe, instanced_pipe, hud_pipe, line_pipe)
     };
 
-    let (ground_pipeline_1x, solid_pipeline_1x, render_pipeline_1x, hud_pipeline_1x) =
+    let (ground_pipeline_1x, solid_pipeline_1x, render_pipeline_1x, hud_pipeline_1x, line_pipeline_1x) =
         create_pipelines_for_samples(1);
-    let (ground_pipeline_4x, solid_pipeline_4x, render_pipeline_4x, hud_pipeline_4x) =
+    let (ground_pipeline_4x, solid_pipeline_4x, render_pipeline_4x, hud_pipeline_4x, line_pipeline_4x) =
         create_pipelines_for_samples(4);
 
     // Scheletri 3D associati ai personaggi in `app_state.characters`
@@ -2744,6 +2795,7 @@ fn main() {
 
     let mut instances: Vec<GpuSegmentInstance> = Vec::with_capacity(max_instances);
     let mut solid_vertices: Vec<SolidVertex> = Vec::with_capacity(max_solid_vertices);
+    let mut line_vertices: Vec<LineVertex> = Vec::with_capacity(max_line_vertices);
     let mut hud_vertices: Vec<HudVertex> = Vec::with_capacity(max_hud_vertices);
 
     event_loop
@@ -2918,8 +2970,8 @@ fn main() {
                                         let shift_held = egui_ctx.input(|i| i.modifiers.shift);
                                         if shift_held {
                                             app_state.cam_centered_on_maze = true;
-                                            app_state.cam_pitch = 1.50;
-                                            app_state.cam_yaw = 0.0;
+                                            app_state.cam_pitch = std::f32::consts::FRAC_PI_2;
+                                            app_state.cam_yaw = std::f32::consts::PI;
                                             let (_, max_d) = app_state.zoom_limits(
                                                 gpu_viewport.width,
                                                 gpu_viewport.height,
@@ -3064,9 +3116,15 @@ fn main() {
                                 }
                                 app_state.characters[idx].auto_path.clear();
 
+                                let kind_mult = if app_state.characters[idx].kind == CharacterKind::Female {
+                                    1.20
+                                } else {
+                                    1.0
+                                };
                                 let speed_mps =
                                     app_state.characters[idx].anim_mode.ground_speed_mps() as f64
-                                        * (app_state.speed_multiplier as f64);
+                                        * (app_state.speed_multiplier as f64)
+                                        * kind_mult;
                                 let step_dist = speed_mps * (dt as f64);
                                 let yaw = app_state.characters[idx].heading_yaw as f64;
                                 let cur_pos = app_state.characters[idx].world_pos;
@@ -3142,24 +3200,43 @@ fn main() {
                                     let yaw = wx.atan2(wz);
                                     app_state.characters[idx].heading_yaw = yaw as f32;
 
+                                    let kind_mult = if app_state.characters[idx].kind == CharacterKind::Female {
+                                        1.20
+                                    } else {
+                                        1.0
+                                    };
                                     let speed_mps =
                                         app_state.characters[idx].anim_mode.ground_speed_mps()
                                             as f64
-                                            * (app_state.speed_multiplier as f64);
+                                            * (app_state.speed_multiplier as f64)
+                                            * kind_mult;
                                     let step_dist = (speed_mps * (dt as f64)).min(dist);
                                     let dx = (wx / dist) * step_dist;
                                     let dz = (wz / dist) * step_dist;
 
                                     let (new_pos, blocked) =
                                         app_state.maze.resolve_movement(cur_pos, dx, dz, yaw);
+                                    let near_final_goal = app_state.characters[idx].auto_path.len() == 1 && dist < 1.5;
+                                    let too_close_to_stationary = app_state
+                                        .characters
+                                        .iter()
+                                        .enumerate()
+                                        .any(|(j, other)| {
+                                            j != idx
+                                                && other.visible
+                                                && (other.auto_path.is_empty() || near_final_goal)
+                                                && ((other.world_pos.0 - new_pos.0).powi(2)
+                                                    + (other.world_pos.1 - new_pos.1).powi(2))
+                                                    < 1.05_f64 * 1.05_f64
+                                        });
                                     let moved_dist = ((new_pos.0 - cur_pos.0).powi(2)
                                         + (new_pos.1 - cur_pos.1).powi(2))
                                     .sqrt();
 
-                                    if blocked && moved_dist < 0.002 {
-                                        // Se bloccato lungo il percorso automatico, interrompe per evitare loop sul posto
+                                    if too_close_to_stationary || (blocked && moved_dist < 0.002) {
+                                        // Si ferma prima di sovrapporsi a un personaggio già fermo o se bloccato
                                         app_state.characters[idx].auto_path.clear();
-                                        app_state.characters[idx].blocked_by_obstacle = true;
+                                        app_state.characters[idx].blocked_by_obstacle = blocked && !too_close_to_stationary;
                                     } else {
                                         app_state.characters[idx].blocked_by_obstacle = false;
                                         app_state.characters[idx].world_pos = new_pos;
@@ -3202,6 +3279,49 @@ fn main() {
                             }
                             if !any_auto_walking {
                                 app_state.click_move_marker = None;
+                            }
+                        }
+
+                        // Separazione tra personaggi visibili per evitare sovrapposizioni
+                        let n_chars = app_state.characters.len();
+                        let min_sep = 0.95_f64;
+                        for i in 0..n_chars {
+                            if !app_state.characters[i].visible {
+                                continue;
+                            }
+                            for j in (i + 1)..n_chars {
+                                if !app_state.characters[j].visible {
+                                    continue;
+                                }
+                                let p_i = app_state.characters[i].world_pos;
+                                let p_j = app_state.characters[j].world_pos;
+                                let dx = p_j.0 - p_i.0;
+                                let dz = p_j.1 - p_i.1;
+                                let dist = (dx * dx + dz * dz).sqrt();
+                                if dist < min_sep {
+                                    let (nx, nz) = if dist < 1e-6 {
+                                        (1.0, 0.0)
+                                    } else {
+                                        (dx / dist, dz / dist)
+                                    };
+                                    let push = (min_sep - dist) * 0.5;
+                                    let yaw_i = app_state.characters[i].heading_yaw as f64;
+                                    let yaw_j = app_state.characters[j].heading_yaw as f64;
+                                    let (new_i, _) = app_state.maze.resolve_movement(
+                                        p_i,
+                                        -nx * push,
+                                        -nz * push,
+                                        yaw_i,
+                                    );
+                                    let (new_j, _) = app_state.maze.resolve_movement(
+                                        p_j,
+                                        nx * push,
+                                        nz * push,
+                                        yaw_j,
+                                    );
+                                    app_state.characters[i].world_pos = new_i;
+                                    app_state.characters[j].world_pos = new_j;
+                                }
                             }
                         }
 
@@ -3250,6 +3370,7 @@ fn main() {
                         // 3. Aggiorna la cinematica 3D e genera la geometria GPU per terreno (centrato sull'Origine), Labirinto di Siepi e personaggi visibili
                         instances.clear();
                         solid_vertices.clear();
+                        line_vertices.clear();
 
                         append_origin_centered_ground_grid(
                             ref_world_pos,
@@ -3257,6 +3378,7 @@ fn main() {
                             ground_half_cells,
                             app_state.show_grid,
                             &mut instances,
+                            &mut line_vertices,
                         );
 
                         // Aggiunge i Muri di Siepe 3D del Labirinto (altezza 2.5m, spessore 0.5m, corridoi 2.5m)
@@ -3684,6 +3806,7 @@ fn main() {
                                         app_state.cam_dist = 6.5;
                                         app_state.cam_pan_offset = [0.0, 0.85, 0.0];
                                     }
+                                    ui.label(format!("🔍 Zoom: {:.1} m", app_state.cam_dist));
                                 });
 
                                 ui.separator();
@@ -4078,6 +4201,7 @@ fn main() {
                             .default_pos(app_state.gpu_win.pos)
                             .default_size(app_state.gpu_win.size)
                             .min_size([360.0, 280.0])
+                            .order(egui::Order::Background)
                             .resizable(true);
 
                             if let Some(resp) = gpu_win.show(ctx, |ui| {
@@ -4433,13 +4557,14 @@ fn main() {
                                     )
                                 };
 
-                            let (ground_pipe, solid_pipe, instanced_pipe, hud_pipe) =
+                            let (ground_pipe, solid_pipe, instanced_pipe, hud_pipe, line_pipe) =
                                 if app_state.use_msaa {
                                     (
                                         &ground_pipeline_4x,
                                         &solid_pipeline_4x,
                                         &render_pipeline_4x,
                                         &hud_pipeline_4x,
+                                        &line_pipeline_4x,
                                     )
                                 } else {
                                     (
@@ -4447,6 +4572,7 @@ fn main() {
                                         &solid_pipeline_1x,
                                         &render_pipeline_1x,
                                         &hud_pipeline_1x,
+                                        &line_pipeline_1x,
                                     )
                                 };
 
@@ -4488,7 +4614,24 @@ fn main() {
                                 rpass.draw(0..6, 0..1);
                             }
 
-                            if !solid_vertices.is_empty() {
+                            if !line_vertices.is_empty() {
+                            if line_vertices.len() > max_line_vertices {
+                                line_vertices.truncate(max_line_vertices);
+                            }
+                            queue.write_buffer(
+                                &line_vertex_buffer,
+                                0,
+                                bytemuck::cast_slice(&line_vertices),
+                            );
+                        }
+                        if !line_vertices.is_empty() {
+                                rpass.set_pipeline(line_pipe);
+                                rpass.set_bind_group(0, &camera_bind_group, &[]);
+                                rpass.set_vertex_buffer(0, line_vertex_buffer.slice(..));
+                                rpass.draw(0..line_vertices.len() as u32, 0..1);
+                            }
+
+                        if !solid_vertices.is_empty() {
                                 rpass.set_pipeline(solid_pipe);
                                 rpass.set_bind_group(0, &camera_bind_group, &[]);
                                 rpass.set_bind_group(1, &brick_bind_group, &[]);
