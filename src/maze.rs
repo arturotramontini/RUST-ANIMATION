@@ -1206,12 +1206,13 @@ impl HedgeMaze {
         }
     }
 
-    /// Demolisce il muro più vicino entro 2.1m da `pos` (aggiornando la griglia di pathfinding)
-    pub fn demolish_nearest_wall(&mut self, pos: (f64, f64)) -> bool {
+    /// Demolisce il muro più vicino entro 2.1m da `pos` solo se il personaggio è rivolto perpendicolarmente verso il muro
+    pub fn demolish_nearest_wall(&mut self, pos: (f64, f64), yaw: f32) -> bool {
         if !self.enabled {
             return false;
         }
         let max_d2 = 2.1 * 2.1;
+        let (fx, fz) = ((yaw as f64).sin(), (yaw as f64).cos());
         let mut best_idx: Option<usize> = None;
         let mut best_d2 = max_d2;
         for (idx, w) in self.walls.iter().enumerate() {
@@ -1220,8 +1221,18 @@ impl HedgeMaze {
             }
             let d2 = w.dist_sq_to_point(pos.0, pos.1);
             if d2 < best_d2 {
-                best_d2 = d2;
-                best_idx = Some(idx);
+                let is_ew = (w.max_x - w.min_x) >= (w.max_z - w.min_z);
+                let (nx, nz) = if is_ew {
+                    let cz = (w.min_z + w.max_z) * 0.5;
+                    (0.0, if cz >= pos.1 { 1.0 } else { -1.0 })
+                } else {
+                    let cx = (w.min_x + w.max_x) * 0.5;
+                    (if cx >= pos.0 { 1.0 } else { -1.0 }, 0.0)
+                };
+                if fx * nx + fz * nz >= 0.90 {
+                    best_d2 = d2;
+                    best_idx = Some(idx);
+                }
             }
         }
         let Some(idx) = best_idx else {
@@ -2265,7 +2276,7 @@ impl HedgeMaze {
         // 0. Tappeto rosso sul pavimento delle stanze chiuse (anche quando porta aperta / muro abbattuto!)
         //    Il bordo dorato e il centro rosso sono tassellati in aree contigue disgiunte (senza alcuna
         //    sovrapposizione geometrica) ad una quota netta (Y = 0.035m) sopra il terreno: zero z-fighting!
-        let y_carpet = 0.035_f32;
+        let y_carpet = 0.005_f32;
         let _border_w = 0.12_f32;
         let pad = 0.08_f32;
         let _carpet_gold = [0.86, 0.68, 0.22, 1.0];
@@ -2682,9 +2693,13 @@ impl HedgeMaze {
                         let num_y = (wall_h - 0.26).clamp(0.45, 2.15);
                         let maze_cx = self.origin_sw_pos.0 + self.actual_width_ew_m * 0.5;
                         let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
-                        let is_outer = ((cx - maze_cx) as f32) * f_norm[0]
-                            + ((cz - maze_cz) as f32) * f_norm[2]
-                            >= 0.0;
+                        let dot = ((cx - maze_cx) as f32) * f_norm[0]
+                            + ((cz - maze_cz) as f32) * f_norm[2];
+                        let is_outer = if dot.abs() > 1e-4 {
+                            dot > 0.0
+                        } else {
+                            (f_norm[0] + f_norm[2]) > 0.0
+                        };
                         push_wall_number(
                             out_solids,
                             num_origin,

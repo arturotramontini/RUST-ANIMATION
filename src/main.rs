@@ -126,6 +126,9 @@ pub struct AppState {
     /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
     #[serde(default)]
     pub show_bounding_boxes: bool,
+    /// Flag ON/OFF per visualizzare il cerchio di collisione alla base di ciascun personaggio
+    #[serde(default)]
+    pub show_collision_circles: bool,
 
     // Stato globale della scena e opzioni di rendering
     pub characters: Vec<CharacterState>,
@@ -158,9 +161,9 @@ pub struct AppState {
     pub save_name: String,
     #[serde(skip)]
     pub save_status_msg: Option<String>,
-    #[serde(skip)]
+    #[serde(default)]
     pub goto_wall_id: String,
-    #[serde(skip)]
+    #[serde(default)]
     pub goto_wall_outer: bool,
 }
 
@@ -207,6 +210,7 @@ impl Default for AppState {
             show_pebbles: true,
             show_direction_arrow: true,
             show_bounding_boxes: false,
+            show_collision_circles: false,
             characters: vec![
                 CharacterState {
                     name: "Uomo".to_string(),
@@ -576,6 +580,20 @@ impl AppState {
                     c.expression = expr;
                 }
             }
+        }
+    }
+
+    pub fn is_dog_active(&self) -> bool {
+        match self.active_target {
+            ControlTarget::Character(idx) => self
+                .characters
+                .get(idx)
+                .map_or(false, |c| c.kind == CharacterKind::Dog),
+            ControlTarget::All => self
+                .characters
+                .iter()
+                .filter(|c| c.visible)
+                .all(|c| c.kind == CharacterKind::Dog),
         }
     }
 
@@ -3038,24 +3056,29 @@ fn main() {
                                         let _ = app_state.maze.try_interact_near(ref_pos);
                                     }
                                     KeyCode::KeyX => {
-                                        let ref_pos = app_state.reference_world_pos();
-                                        app_state.maze.demolish_nearest_wall(ref_pos);
+                                        if !app_state.is_dog_active() {
+                                            let ref_pos = app_state.reference_world_pos();
+                                            let ref_yaw = app_state.reference_heading_yaw();
+                                            app_state.maze.demolish_nearest_wall(ref_pos, ref_yaw);
+                                        }
                                     }
                                     KeyCode::KeyB => {
-                                        let ref_pos = app_state.reference_world_pos();
-                                        let yaw = match app_state.active_target {
-                                            ControlTarget::All => app_state
-                                                .characters
-                                                .first()
-                                                .map(|c| c.heading_yaw)
-                                                .unwrap_or(0.0),
-                                            ControlTarget::Character(idx) => app_state
-                                                .characters
-                                                .get(idx)
-                                                .map(|c| c.heading_yaw)
-                                                .unwrap_or(0.0),
-                                        };
-                                        app_state.maze.build_standard_wall_ahead(ref_pos, yaw);
+                                        if !app_state.is_dog_active() {
+                                            let ref_pos = app_state.reference_world_pos();
+                                            let yaw = match app_state.active_target {
+                                                ControlTarget::All => app_state
+                                                    .characters
+                                                    .first()
+                                                    .map(|c| c.heading_yaw)
+                                                    .unwrap_or(0.0),
+                                                ControlTarget::Character(idx) => app_state
+                                                    .characters
+                                                    .get(idx)
+                                                    .map(|c| c.heading_yaw)
+                                                    .unwrap_or(0.0),
+                                            };
+                                            app_state.maze.build_standard_wall_ahead(ref_pos, yaw);
+                                        }
                                     }
                                     KeyCode::KeyA => {
                                         app_state.cam_yaw -= 0.10;
@@ -3254,8 +3277,35 @@ fn main() {
                                     let dx = (wx / dist) * step_dist;
                                     let dz = (wz / dist) * step_dist;
 
-                                    let (new_pos, blocked) =
+                                    let (mut new_pos, mut blocked) =
                                         app_state.maze.resolve_movement(cur_pos, dx, dz, yaw);
+                                    // Se un altro personaggio in movimento è davanti e più vicino alla meta, scarta di lato per evitare stalli
+                                    let my_dist_sq = (cur_pos.0 - target_wp.0).powi(2)
+                                        + (cur_pos.1 - target_wp.1).powi(2);
+                                    let yielding_to_other = app_state
+                                        .characters
+                                        .iter()
+                                        .enumerate()
+                                        .any(|(j, other)| {
+                                            j != idx
+                                                && other.visible
+                                                && !other.auto_path.is_empty()
+                                                && ((other.world_pos.0 - new_pos.0).powi(2)
+                                                    + (other.world_pos.1 - new_pos.1).powi(2))
+                                                    < 1.05_f64 * 1.05_f64
+                                                && ((other.world_pos.0 - target_wp.0).powi(2)
+                                                    + (other.world_pos.1 - target_wp.1).powi(2))
+                                                    < my_dist_sq
+                                        });
+                                    if yielding_to_other {
+                                        let (side_pos, side_blocked) = app_state
+                                            .maze
+                                            .resolve_movement(cur_pos, -dz * 0.65, dx * 0.65, yaw);
+                                        if !side_blocked {
+                                            new_pos = side_pos;
+                                            blocked = false;
+                                        }
+                                    }
                                     let near_final_goal = app_state.characters[idx].auto_path.len() == 1 && dist < 1.5;
                                     let too_close_to_stationary = app_state
                                         .characters
@@ -3264,6 +3314,7 @@ fn main() {
                                         .any(|(j, other)| {
                                             j != idx
                                                 && other.visible
+                                                && other.kind != CharacterKind::Dog
                                                 && (other.auto_path.is_empty() || near_final_goal)
                                                 && ((other.world_pos.0 - new_pos.0).powi(2)
                                                     + (other.world_pos.1 - new_pos.1).powi(2))
@@ -3325,6 +3376,62 @@ fn main() {
                             }
                             if !any_auto_walking {
                                 app_state.click_move_marker = None;
+                            }
+                        }
+
+                        // Se il Cane è vicino a Uomo/Donna (o sovrapposto), cerca una direzione libera dai muri finché esce dagli ingombri
+                        if let Some(dog_idx) = app_state
+                            .characters
+                            .iter()
+                            .position(|c| c.visible && c.kind == CharacterKind::Dog)
+                        {
+                            let dog_pos = app_state.characters[dog_idx].world_pos;
+                            let near_human = app_state.characters.iter().find(|c| {
+                                c.visible
+                                    && c.kind != CharacterKind::Dog
+                                    && (((c.world_pos.0 - dog_pos.0).powi(2)
+                                        + (c.world_pos.1 - dog_pos.1).powi(2))
+                                        < 0.95_f64 * 0.95_f64
+                                        || ((!c.auto_path.is_empty() || move_key_active)
+                                            && ((c.world_pos.0 - dog_pos.0).powi(2)
+                                                + (c.world_pos.1 - dog_pos.1).powi(2))
+                                                < 1.25_f64 * 1.25_f64))
+                            });
+                            if let Some(human) = near_human {
+                                let hy = human.heading_yaw as f64;
+                                let base_angle = (-hy.sin()).atan2(-hy.cos());
+                                let step = 1.8 * (dt as f64);
+                                let mut best_pos = None;
+                                let mut best_clearance = -1.0_f64;
+                                for k in 0..8 {
+                                    let ang = base_angle + (k as f64) * std::f64::consts::FRAC_PI_4;
+                                    let (sx, sz) = ang.sin_cos();
+                                    let (cand, blocked) = app_state.maze.resolve_movement(
+                                        dog_pos,
+                                        sx * step,
+                                        sz * step,
+                                        ang,
+                                    );
+                                    if !blocked {
+                                        let min_d2 = app_state
+                                            .characters
+                                            .iter()
+                                            .filter(|c| c.visible && c.kind != CharacterKind::Dog)
+                                            .map(|c| {
+                                                (c.world_pos.0 - cand.0).powi(2)
+                                                    + (c.world_pos.1 - cand.1).powi(2)
+                                            })
+                                            .fold(f64::MAX, f64::min);
+                                        if min_d2 > best_clearance {
+                                            best_clearance = min_d2;
+                                            best_pos = Some((cand, ang as f32));
+                                        }
+                                    }
+                                }
+                                if let Some((new_pos, new_yaw)) = best_pos {
+                                    app_state.characters[dog_idx].world_pos = new_pos;
+                                    app_state.characters[dog_idx].heading_yaw = new_yaw;
+                                }
                             }
                         }
 
@@ -3448,6 +3555,15 @@ fn main() {
                         let ref_heading_yaw = app_state.reference_heading_yaw();
                         // Se la camera è stata ancorata al centro del labirinto (tramite il pulsante Vista 95%),
                         // aggiorniamo `cam_pan_offset` così il labirinto resta fermo al centro della finestra GPU anche mentre cammini!
+                        let any_moving = move_key_active
+                            || app_state
+                                .characters
+                                .iter()
+                                .any(|c| c.visible && !c.auto_path.is_empty());
+                        if any_moving && app_state.cam_centered_on_maze {
+                            app_state.cam_centered_on_maze = false;
+                            app_state.cam_pan_offset = [0.0, 0.52, 0.0];
+                        }
                         if app_state.cam_centered_on_maze {
                             let maze_cx = (app_state.maze.origin_sw_pos.0
                                 + app_state.maze.actual_width_ew_m * 0.5)
@@ -3600,7 +3716,7 @@ fn main() {
                                     let x1 = rel_x + hw;
                                     let z0 = rel_z - hw;
                                     let z1 = rel_z + hw;
-                                    let y0 = 0.0_f32;
+                                    let y0 = 0.04_f32;
                                     let y1 = hh;
                                     let bcol = ch.ariadne_color();
                                     let edges = [
@@ -3620,6 +3736,36 @@ fn main() {
                                     for (a, b) in edges {
                                         line_vertices.push(LineVertex { world_pos: a, color: bcol });
                                         line_vertices.push(LineVertex { world_pos: b, color: bcol });
+                                    }
+                                }
+
+                                if app_state.show_collision_circles {
+                                    let r_wall = maze::FIXED_CHARACTER_COLLISION_RADIUS_M as f32;
+                                    let r_sep = 0.475_f32; // Metà della distanza minima tra personaggi (0.95m)
+                                    let segs = 24usize;
+                                    let ccol_wall = [0.25, 0.95, 0.55, 1.0];
+                                    let ccol_sep = [1.0, 0.72, 0.20, 1.0];
+                                    for s_idx in 0..segs {
+                                        let a0 = (s_idx as f32 / segs as f32) * std::f32::consts::TAU;
+                                        let a1 = ((s_idx + 1) as f32 / segs as f32) * std::f32::consts::TAU;
+                                        // Cerchio interno (verde): collisione con i muri
+                                        line_vertices.push(LineVertex {
+                                            world_pos: [rel_x + a0.cos() * r_wall, 0.045, rel_z + a0.sin() * r_wall],
+                                            color: ccol_wall,
+                                        });
+                                        line_vertices.push(LineVertex {
+                                            world_pos: [rel_x + a1.cos() * r_wall, 0.045, rel_z + a1.sin() * r_wall],
+                                            color: ccol_wall,
+                                        });
+                                        // Cerchio esterno (arancione): distanza minima tra personaggi
+                                        line_vertices.push(LineVertex {
+                                            world_pos: [rel_x + a0.cos() * r_sep, 0.045, rel_z + a0.sin() * r_sep],
+                                            color: ccol_sep,
+                                        });
+                                        line_vertices.push(LineVertex {
+                                            world_pos: [rel_x + a1.cos() * r_sep, 0.045, rel_z + a1.sin() * r_sep],
+                                            color: ccol_sep,
+                                        });
                                     }
                                 }
                             }
@@ -3977,6 +4123,10 @@ fn main() {
                                         "📦 Mostra Ingombri (Box)",
                                     );
                                     ui.checkbox(
+                                        &mut app_state.show_collision_circles,
+                                        "⭕ Mostra Cerchio Collisioni",
+                                    );
+                                    ui.checkbox(
                                         &mut app_state.show_ariadne_threads,
                                         "Mostra Fili d'Arianna",
                                     );
@@ -4087,11 +4237,16 @@ fn main() {
                                     );
                                 });
                                 ui.horizontal(|ui| {
-                                    if ui.button("🔨 Demolisci Muro [X]").clicked() {
+                                    if ui.button("🔨 Demolisci Muro [X]").clicked()
+                                        && !app_state.is_dog_active()
+                                    {
                                         let pos = app_state.reference_world_pos();
-                                        app_state.maze.demolish_nearest_wall(pos);
+                                        let yaw = app_state.reference_heading_yaw();
+                                        app_state.maze.demolish_nearest_wall(pos, yaw);
                                     }
-                                    if ui.button("🧱 Costruisci Muro [B]").clicked() {
+                                    if ui.button("🧱 Costruisci Muro [B]").clicked()
+                                        && !app_state.is_dog_active()
+                                    {
                                         let pos = app_state.reference_world_pos();
                                         let yaw = match app_state.active_target {
                                             ControlTarget::All => app_state
@@ -4149,10 +4304,18 @@ fn main() {
                                     let enter_pressed = resp_id.lost_focus()
                                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                     if ui.button("🎯 Vai").clicked() || enter_pressed {
-                                        if let Ok(id) = app_state.goto_wall_id.trim().parse::<usize>() {
+                                        let raw = app_state.goto_wall_id.trim();
+                                        let (num_str, prefer_outer) = if let Some(s) = raw.strip_suffix(['e', 'E']) {
+                                            (s.trim(), true)
+                                        } else if let Some(s) = raw.strip_suffix(['i', 'I']) {
+                                            (s.trim(), false)
+                                        } else {
+                                            (raw, app_state.goto_wall_outer)
+                                        };
+                                        if let Ok(id) = num_str.parse::<usize>() {
                                             if let Some(target_pt) = app_state
                                                 .maze
-                                                .wall_target_point(id, app_state.goto_wall_outer)
+                                                .wall_target_point(id, prefer_outer)
                                             {
                                                 app_state.click_move_marker = Some(target_pt);
                                                 for idx in 0..app_state.characters.len() {
@@ -4182,7 +4345,12 @@ fn main() {
                                         }
                                     }
                                     if ui.button("🟡 Evidenzia").clicked() {
-                                        if let Ok(id) = app_state.goto_wall_id.trim().parse::<usize>()
+                                        let raw = app_state.goto_wall_id.trim();
+                                        let num_str = raw
+                                            .strip_suffix(['e', 'E', 'i', 'I'])
+                                            .map(|s| s.trim())
+                                            .unwrap_or(raw);
+                                        if let Ok(id) = num_str.parse::<usize>()
                                         {
                                             if app_state.maze.highlighted_wall_id == Some(id) {
                                                 app_state.maze.highlighted_wall_id = None;
@@ -4852,19 +5020,19 @@ fn main() {
                                 bytemuck::cast_slice(&line_vertices),
                             );
                         }
-                        if !line_vertices.is_empty() {
-                                rpass.set_pipeline(line_pipe);
-                                rpass.set_bind_group(0, &camera_bind_group, &[]);
-                                rpass.set_vertex_buffer(0, line_vertex_buffer.slice(..));
-                                rpass.draw(0..line_vertices.len() as u32, 0..1);
-                            }
-
                         if !solid_vertices.is_empty() {
                                 rpass.set_pipeline(solid_pipe);
                                 rpass.set_bind_group(0, &camera_bind_group, &[]);
                                 rpass.set_bind_group(1, &brick_bind_group, &[]);
                                 rpass.set_vertex_buffer(0, solid_vertex_buffer.slice(..));
                                 rpass.draw(0..solid_vertices.len() as u32, 0..1);
+                            }
+
+                        if !line_vertices.is_empty() {
+                                rpass.set_pipeline(line_pipe);
+                                rpass.set_bind_group(0, &camera_bind_group, &[]);
+                                rpass.set_vertex_buffer(0, line_vertex_buffer.slice(..));
+                                rpass.draw(0..line_vertices.len() as u32, 0..1);
                             }
 
                             rpass.set_pipeline(instanced_pipe);
