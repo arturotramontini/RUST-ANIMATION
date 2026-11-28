@@ -160,6 +160,8 @@ pub struct AppState {
     pub save_status_msg: Option<String>,
     #[serde(skip)]
     pub goto_wall_id: String,
+    #[serde(skip)]
+    pub goto_wall_outer: bool,
 }
 
 fn default_save_name() -> String {
@@ -283,6 +285,7 @@ impl Default for AppState {
             save_name: default_save_name(),
             save_status_msg: None,
             goto_wall_id: String::new(),
+            goto_wall_outer: false,
         }
     }
 }
@@ -489,6 +492,23 @@ impl AppState {
                 .map(|c| (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1))
                 .unwrap_or((0.0, 0.0)),
             ControlTarget::All => {
+                if let Some((gx, gz)) = self.click_move_marker {
+                    if let Some(best) = self
+                        .characters
+                        .iter()
+                        .filter(|c| c.visible)
+                        .min_by(|a, b| {
+                            let da = (a.world_pos.0 - gx).powi(2) + (a.world_pos.1 - gz).powi(2);
+                            let db = (b.world_pos.0 - gx).powi(2) + (b.world_pos.1 - gz).powi(2);
+                            da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
+                        })
+                    {
+                        return (
+                            best.world_pos.0 - best.default_offset.0,
+                            best.world_pos.1 - best.default_offset.1,
+                        );
+                    }
+                }
                 let mut sum_x = 0.0;
                 let mut sum_z = 0.0;
                 let mut count = 0usize;
@@ -2352,7 +2372,11 @@ fn main() {
     });
 
     let brick_img: &[u8] = include_bytes!("../assets/brick_128x128.rgba");
-    let (brick_w, brick_h) = (128u32, 128u32);
+    let stone_img: &[u8] = include_bytes!("../assets/stone_128x128.rgba");
+    let mut wall_atlas = Vec::with_capacity(brick_img.len() + stone_img.len());
+    wall_atlas.extend_from_slice(brick_img);
+    wall_atlas.extend_from_slice(stone_img);
+    let (brick_w, brick_h) = (128u32, 256u32);
     let brick_texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("Brick Wall Texture"),
         size: wgpu::Extent3d {
@@ -2374,7 +2398,7 @@ fn main() {
             origin: wgpu::Origin3d::ZERO,
             aspect: wgpu::TextureAspect::All,
         },
-        brick_img,
+        &wall_atlas,
         wgpu::TexelCopyBufferLayout {
             offset: 0,
             bytes_per_row: Some(4 * brick_w),
@@ -3200,6 +3224,11 @@ fn main() {
                                         app_state.characters[idx].auto_path.pop_front();
                                         if !app_state.characters[idx].auto_path.is_empty() {
                                             any_auto_walking = true;
+                                        } else if let Some(paint_yaw) = app_state
+                                            .maze
+                                            .nearby_painting_wall_yaw(app_state.characters[idx].world_pos)
+                                        {
+                                            app_state.characters[idx].heading_yaw = paint_yaw;
                                         }
                                         app_state.characters[idx].blocked_by_obstacle = false;
                                         continue;
@@ -3246,6 +3275,12 @@ fn main() {
                                         // Si ferma prima di sovrapporsi a un personaggio già fermo o se bloccato
                                         app_state.characters[idx].auto_path.clear();
                                         app_state.characters[idx].blocked_by_obstacle = blocked && !too_close_to_stationary;
+                                        if let Some(paint_yaw) = app_state
+                                            .maze
+                                            .nearby_painting_wall_yaw(app_state.characters[idx].world_pos)
+                                        {
+                                            app_state.characters[idx].heading_yaw = paint_yaw;
+                                        }
                                     } else {
                                         app_state.characters[idx].blocked_by_obstacle = false;
                                         app_state.characters[idx].world_pos = new_pos;
@@ -4093,13 +4128,17 @@ fn main() {
                                         egui::TextEdit::singleline(&mut app_state.goto_wall_id)
                                             .desired_width(55.0),
                                     );
+                                    if resp_id.changed() {
+                                        app_state.maze.highlighted_wall_id = None;
+                                    }
+                                    ui.checkbox(&mut app_state.goto_wall_outer, "Esterno");
                                     let enter_pressed = resp_id.lost_focus()
                                         && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                     if ui.button("🎯 Vai").clicked() || enter_pressed {
                                         if let Ok(id) = app_state.goto_wall_id.trim().parse::<usize>() {
-                                            let ref_pos = app_state.reference_world_pos();
-                                            if let Some(target_pt) =
-                                                app_state.maze.wall_target_point(id, ref_pos)
+                                            if let Some(target_pt) = app_state
+                                                .maze
+                                                .wall_target_point(id, app_state.goto_wall_outer)
                                             {
                                                 app_state.click_move_marker = Some(target_pt);
                                                 for idx in 0..app_state.characters.len() {
@@ -4126,6 +4165,18 @@ fn main() {
                                                         path.into();
                                                 }
                                             }
+                                        }
+                                    }
+                                    if ui.button("🟡 Evidenzia").clicked() {
+                                        if let Ok(id) = app_state.goto_wall_id.trim().parse::<usize>()
+                                        {
+                                            if app_state.maze.highlighted_wall_id == Some(id) {
+                                                app_state.maze.highlighted_wall_id = None;
+                                            } else {
+                                                app_state.maze.highlighted_wall_id = Some(id);
+                                            }
+                                        } else {
+                                            app_state.maze.highlighted_wall_id = None;
                                         }
                                     }
                                 });

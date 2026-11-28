@@ -282,6 +282,9 @@ pub struct HedgeMaze {
     /// Colore tappeto stanze in formato #RRGGBBAA
     #[serde(default = "default_carpet_color_hex")]
     pub carpet_color_hex: String,
+    /// ID del muro evidenziato con barra blu scura dall'utente
+    #[serde(skip)]
+    pub highlighted_wall_id: Option<usize>,
 }
 
 fn default_bar_color_hex() -> String {
@@ -329,6 +332,7 @@ impl Default for HedgeMaze {
             keys_collected: 0,
             bar_color_hex: default_bar_color_hex(),
             carpet_color_hex: default_carpet_color_hex(),
+            highlighted_wall_id: None,
         };
         m.generate((0.0, 0.0), 12345);
         m
@@ -1126,8 +1130,35 @@ impl HedgeMaze {
         }
     }
 
-    /// Restituisce un punto calpestabile davanti al muro `wall_id` (sul lato più vicino a `from_pos`)
-    pub fn wall_target_point(&self, wall_id: usize, from_pos: (f64, f64)) -> Option<(f64, f64)> {
+    /// Se c'è un muro/porta entro 1.8m da `pos`, restituisce l'angolo `heading_yaw` perpendicolare verso quel muro
+    pub fn nearby_painting_wall_yaw(&self, pos: (f64, f64)) -> Option<f32> {
+        if !self.enabled {
+            return None;
+        }
+        let max_d2 = 1.8 * 1.8;
+        let mut best: Option<(f64, bool, f64, f64)> = None;
+        for w in &self.walls {
+            let d2 = w.dist_sq_to_point(pos.0, pos.1);
+            if d2 < max_d2 && best.map_or(true, |(bd2, _, _, _)| d2 < bd2) {
+                let is_ew = (w.max_x - w.min_x) >= (w.max_z - w.min_z);
+                let cx = (w.min_x + w.max_x) * 0.5;
+                let cz = (w.min_z + w.max_z) * 0.5;
+                best = Some((d2, is_ew, cx, cz));
+            }
+        }
+        let (_, is_ew, cx, cz) = best?;
+        let yaw = if is_ew {
+            if pos.1 < cz { 0.0 } else { std::f32::consts::PI }
+        } else if pos.0 < cx {
+            std::f32::consts::FRAC_PI_2
+        } else {
+            3.0 * std::f32::consts::FRAC_PI_2
+        };
+        Some(yaw)
+    }
+
+    /// Restituisce un punto calpestabile davanti al muro `wall_id` (`prefer_outer`: esterno vs interno rispetto al centro del labirinto)
+    pub fn wall_target_point(&self, wall_id: usize, prefer_outer: bool) -> Option<(f64, f64)> {
         if wall_id == 0 {
             return None;
         }
@@ -1140,9 +1171,17 @@ impl HedgeMaze {
         } else {
             ((w.min_x - offset, cz), (w.max_x + offset, cz))
         };
-        let d_a = (p_a.0 - from_pos.0).powi(2) + (p_a.1 - from_pos.1).powi(2);
-        let d_b = (p_b.0 - from_pos.0).powi(2) + (p_b.1 - from_pos.1).powi(2);
-        let (first, second) = if d_a <= d_b { (p_a, p_b) } else { (p_b, p_a) };
+        let maze_cx = self.origin_sw_pos.0 + self.actual_width_ew_m * 0.5;
+        let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
+        let d_a = (p_a.0 - maze_cx).powi(2) + (p_a.1 - maze_cz).powi(2);
+        let d_b = (p_b.0 - maze_cx).powi(2) + (p_b.1 - maze_cz).powi(2);
+        let (first, second) = if prefer_outer {
+            if d_a >= d_b { (p_a, p_b) } else { (p_b, p_a) }
+        } else if d_a <= d_b {
+            (p_a, p_b)
+        } else {
+            (p_b, p_a)
+        };
         let rad = FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04;
         if !self.check_collision(first.0, first.1, rad) {
             Some(first)
@@ -1175,6 +1214,18 @@ impl HedgeMaze {
             return false;
         };
         let removed = self.walls.remove(idx);
+        if removed.wall_id > 0 {
+            self.walls.retain(|w| {
+                if w.wall_id != 0 {
+                    return true;
+                }
+                let touches = w.min_x <= removed.max_x + 0.05
+                    && w.max_x >= removed.min_x - 0.05
+                    && w.min_z <= removed.max_z + 0.05
+                    && w.max_z >= removed.min_z - 0.05;
+                !touches
+            });
+        }
         if let Some((is_h, er, ec)) = removed.grid_edge {
             if is_h && er < self.h_walls.len() && ec < self.h_walls[er].len() {
                 self.h_walls[er][ec] = false;
@@ -1209,25 +1260,24 @@ impl HedgeMaze {
                 return false;
             }
             self.h_walls[er][ec] = true;
-            let has_left_corner = (ec > 0 && self.h_walls[er][ec - 1])
-                || (er < self.v_walls.len() && ec < self.v_walls[er].len() && self.v_walls[er][ec])
-                || (er > 0 && ec < self.v_walls[er - 1].len() && self.v_walls[er - 1][ec]);
-            let has_right_corner = (ec + 1 < self.h_walls[er].len() && self.h_walls[er][ec + 1])
-                || (er < self.v_walls.len() && ec + 1 < self.v_walls[er].len() && self.v_walls[er][ec + 1])
-                || (er > 0 && ec + 1 < self.v_walls[er - 1].len() && self.v_walls[er - 1][ec + 1]);
-            let mut min_x = self.origin_sw_pos.0
-                + (ec as f64) * CELL_PITCH_M
-                + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
-            let mut max_x = self.origin_sw_pos.0
-                + ((ec + 1) as f64) * CELL_PITCH_M
-                + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
-            if (max_x - min_x) < 2.0 {
-                let cx = (min_x + max_x) * 0.5;
-                min_x = cx - 1.0;
-                max_x = cx + 1.0;
-            }
             let min_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
             let max_z = min_z + WALL_THICKNESS_M;
+            let corner_l_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
+            let corner_r_x = self.origin_sw_pos.0 + ((ec + 1) as f64) * CELL_PITCH_M;
+            let has_left_corner = self.walls.iter().any(|w| {
+                w.min_x < corner_l_x + WALL_THICKNESS_M - 0.02
+                    && w.max_x > corner_l_x + 0.02
+                    && w.min_z < max_z - 0.02
+                    && w.max_z > min_z + 0.02
+            });
+            let has_right_corner = self.walls.iter().any(|w| {
+                w.min_x < corner_r_x + WALL_THICKNESS_M - 0.02
+                    && w.max_x > corner_r_x + 0.02
+                    && w.min_z < max_z - 0.02
+                    && w.max_z > min_z + 0.02
+            });
+            let mut min_x = corner_l_x + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
+            let mut max_x = corner_r_x + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
             let wall_id = self.walls.len() + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
@@ -1236,7 +1286,7 @@ impl HedgeMaze {
                 max_z,
                 height: 2.45,
                 wall_id,
-                material: WallMaterial::Hedge,
+                material: WallMaterial::Stone,
                 painting: None,
                 kind: WallKind::Solid,
                 grid_edge: Some((true, er, ec)),
@@ -1247,20 +1297,24 @@ impl HedgeMaze {
                 return false;
             }
             self.v_walls[er][ec] = true;
-            let has_bot_corner = (er > 0 && self.v_walls[er - 1][ec])
-                || (er < self.h_walls.len() && ec < self.h_walls[er].len() && self.h_walls[er][ec])
-                || (er < self.h_walls.len() && ec > 0 && self.h_walls[er][ec - 1]);
-            let has_top_corner = (er + 1 < self.v_walls.len() && self.v_walls[er + 1][ec])
-                || (er + 1 < self.h_walls.len() && ec < self.h_walls[er + 1].len() && self.h_walls[er + 1][ec])
-                || (er + 1 < self.h_walls.len() && ec > 0 && self.h_walls[er + 1][ec - 1]);
             let min_x = self.origin_sw_pos.0 + (ec as f64) * CELL_PITCH_M;
             let max_x = min_x + WALL_THICKNESS_M;
-            let mut min_z = self.origin_sw_pos.1
-                + (er as f64) * CELL_PITCH_M
-                + if has_bot_corner { WALL_THICKNESS_M } else { 0.0 };
-            let mut max_z = self.origin_sw_pos.1
-                + ((er + 1) as f64) * CELL_PITCH_M
-                + if has_top_corner { 0.0 } else { WALL_THICKNESS_M };
+            let corner_b_z = self.origin_sw_pos.1 + (er as f64) * CELL_PITCH_M;
+            let corner_t_z = self.origin_sw_pos.1 + ((er + 1) as f64) * CELL_PITCH_M;
+            let has_bot_corner = self.walls.iter().any(|w| {
+                w.min_z < corner_b_z + WALL_THICKNESS_M - 0.02
+                    && w.max_z > corner_b_z + 0.02
+                    && w.min_x < max_x - 0.02
+                    && w.max_x > min_x + 0.02
+            });
+            let has_top_corner = self.walls.iter().any(|w| {
+                w.min_z < corner_t_z + WALL_THICKNESS_M - 0.02
+                    && w.max_z > corner_t_z + 0.02
+                    && w.min_x < max_x - 0.02
+                    && w.max_x > min_x + 0.02
+            });
+            let mut min_z = corner_b_z + if has_bot_corner { WALL_THICKNESS_M } else { 0.0 };
+            let mut max_z = corner_t_z + if has_top_corner { 0.0 } else { WALL_THICKNESS_M };
             if (max_z - min_z) < 2.0 {
                 let cz = (min_z + max_z) * 0.5;
                 min_z = cz - 1.0;
@@ -1274,7 +1328,7 @@ impl HedgeMaze {
                 max_z,
                 height: 2.45,
                 wall_id,
-                material: WallMaterial::Hedge,
+                material: WallMaterial::Stone,
                 painting: None,
                 kind: WallKind::Solid,
                 grid_edge: Some((false, er, ec)),
@@ -1667,8 +1721,8 @@ impl HedgeMaze {
         let min_z = self.origin_sw_pos.1;
         let max_z = self.origin_sw_pos.1 + self.actual_length_ns_m;
         let clamped_goal = (
-            to_world_pos.0.clamp(min_x + 0.25, max_x - 0.25),
-            to_world_pos.1.clamp(min_z + 0.25, max_z - 0.25),
+            to_world_pos.0.clamp(min_x - 2.0, max_x + 2.0),
+            to_world_pos.1.clamp(min_z - 2.0, max_z + 2.0),
         );
 
         let exact_reachable = reached_goal
@@ -2058,8 +2112,9 @@ impl HedgeMaze {
                                 normal: [f32; 3],
                                 cu: f32,
                                 cv: f32,
-                                num: usize| {
-            let s = num.to_string();
+                                num: usize,
+                                is_outer: bool| {
+            let s = format!("{} {}", num, if is_outer { "E" } else { "I" });
             let digits = s.as_bytes();
             let digit_w = 0.13_f32;
             let digit_h = 0.22_f32;
@@ -2104,6 +2159,8 @@ impl HedgeMaze {
                     b'7' => 0b0000111,
                     b'8' => 0b1111111,
                     b'9' => 0b1101111,
+                    b'E' => 0b1111001,
+                    b'I' => 0b0000110,
                     _ => 0,
                 };
                 let x_left = cu - total_w * 0.5 + (di as f32) * (digit_w + gap);
@@ -2247,7 +2304,12 @@ impl HedgeMaze {
                 w.material.palette();
 
             match w.kind {
-                WallKind::Solid => {}
+                WallKind::Solid => {
+                    if w.material == WallMaterial::Stone {
+                        side_color_a = [1.0, 1.0, 1.0, -2.0];
+                        side_color_b = [1.0, 1.0, 1.0, -2.0];
+                    }
+                }
                 WallKind::Breakable { broken } => {
                     if broken {
                         // Macerie basse a terra dopo l'abbattimento
@@ -2363,13 +2425,16 @@ impl HedgeMaze {
                 side_col,
             );
 
-            // Barra rossa 3D (0.1m x 0.2m x lunghezza muro) sopra muri abbattibili e porte scorrevoli
-            if matches!(
-                w.kind,
-                WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
-            ) {
-                let bar_h = 0.10_f32;
-                let bar_w = 0.20_f32;
+            // Barra rossa/blu 3D (0.1m x 0.2m x lunghezza muro) sopra muri abbattibili, porte scorrevoli o muro evidenziato
+            let is_highlighted = self.highlighted_wall_id == Some(w.wall_id) && w.wall_id > 0;
+            if is_highlighted
+                || matches!(
+                    w.kind,
+                    WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
+                )
+            {
+                let bar_h = if is_highlighted { 0.14_f32 } else { 0.10_f32 };
+                let bar_w = if is_highlighted { 0.24_f32 } else { 0.20_f32 };
                 let is_ew = (x1 - x0) >= (z1 - z0);
                 let (bx0, bx1, bz0, bz1) = if is_ew {
                     (x0, x1, z1 - bar_w, z1)
@@ -2378,7 +2443,11 @@ impl HedgeMaze {
                 };
                 let by0 = y1;
                 let by1 = y1 + bar_h;
-                let bar_col = Self::parse_hex_rgba(&self.bar_color_hex, [0.16, 0.48, 0.96, 1.0]);
+                let bar_col = if is_highlighted {
+                    [1.0, 0.94, 0.45, 1.0]
+                } else {
+                    Self::parse_hex_rgba(&self.bar_color_hex, [0.16, 0.48, 0.96, 1.0])
+                };
                 push_quad(out_solids, [bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0], [0.0, 1.0, 0.0], bar_col);
                 push_quad(out_solids, [bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1], [0.0, 0.0, 1.0], bar_col);
                 push_quad(out_solids, [bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0], [0.0, 0.0, -1.0], bar_col);
@@ -2541,6 +2610,11 @@ impl HedgeMaze {
                             f_orig[2] + f_norm[2] * 0.008,
                         ];
                         let num_y = (wall_h - 0.26).clamp(0.45, 2.15);
+                        let maze_cx = self.origin_sw_pos.0 + self.actual_width_ew_m * 0.5;
+                        let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
+                        let is_outer = ((cx - maze_cx) as f32) * f_norm[0]
+                            + ((cz - maze_cz) as f32) * f_norm[2]
+                            >= 0.0;
                         push_wall_number(
                             out_solids,
                             num_origin,
@@ -2549,6 +2623,7 @@ impl HedgeMaze {
                             face_len * 0.5,
                             num_y,
                             wall_num,
+                            is_outer,
                         );
                     }
                 }
