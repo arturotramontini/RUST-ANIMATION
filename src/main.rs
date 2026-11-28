@@ -3189,8 +3189,28 @@ fn main() {
 
                                 let dx = yaw.sin() * step_dist;
                                 let dz = yaw.cos() * step_dist;
-                                let (new_pos, blocked) =
+                                let (mut new_pos, mut blocked) =
                                     app_state.maze.resolve_movement(cur_pos, dx, dz, yaw);
+                                if blocked {
+                                    // Se perpendicolare a un muro, prova a girarsi leggermente (±35°) per scorrere oltre
+                                    let angle_35 = 35.0_f64.to_radians();
+                                    for sign in [1.0_f64, -1.0_f64] {
+                                        let alt_yaw = yaw + sign * angle_35;
+                                        let (alt_pos, alt_blocked) = app_state.maze.resolve_movement(
+                                            cur_pos,
+                                            alt_yaw.sin() * step_dist,
+                                            alt_yaw.cos() * step_dist,
+                                            alt_yaw,
+                                        );
+                                        if !alt_blocked {
+                                            new_pos = alt_pos;
+                                            blocked = false;
+                                            app_state.characters[idx].heading_yaw =
+                                                (alt_yaw as f32).rem_euclid(std::f32::consts::TAU);
+                                            break;
+                                        }
+                                    }
+                                }
 
                                 app_state.characters[idx].blocked_by_obstacle = blocked;
 
