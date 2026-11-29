@@ -1215,9 +1215,15 @@ impl HedgeMaze {
                 self.walls[w_idx].painting = Some(paint);
                 let kind_roll = rng.next_usize(100);
                 let (kind, final_value) = if kind_roll < 15 {
-                    (PaintingKind::Vortex, 500 + (rng.next_usize(151) as u32) * 10)
+                    (
+                        PaintingKind::Vortex,
+                        500 + (rng.next_usize(151) as u32) * 10,
+                    )
                 } else if kind_roll < 30 {
-                    (PaintingKind::Treasure, 2000 + (rng.next_usize(201) as u32) * 10)
+                    (
+                        PaintingKind::Treasure,
+                        2000 + (rng.next_usize(201) as u32) * 10,
+                    )
                 } else {
                     (PaintingKind::Normal, value)
                 };
@@ -2966,15 +2972,17 @@ impl HedgeMaze {
                         .iter()
                         .find(|p| p.wall_id == w.wall_id)
                         .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx, p.kind));
-                    if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) = painting_entry {
-                        if paint_kind != PaintingKind::Normal {
-                            // Piccola sfera viola discreta (18 cm) appoggiata al centro del bordo superiore del muro
+                    if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) =
+                        painting_entry
+                    {
+                        if !revealed && paint_kind != PaintingKind::Normal {
+                            // Sfera viola discreta (32 cm) appoggiata al centro del bordo superiore del muro
                             let cx_w = ((x0 + x1) * 0.5) as f32;
                             let cz_w = ((z0 + z1) * 0.5) as f32;
                             out_segments.push(GpuSegmentInstance {
-                                start_and_radius: [cx_w, y1 + 0.09, cz_w, 0.09],
-                                end_and_thickness: [cx_w, y1 + 0.092, cz_w, 0.09],
-                                color: [0.65, 0.20, 0.90, 1.0],
+                                start_and_radius: [cx_w, y1 + 0.16, cz_w, 0.16],
+                                end_and_thickness: [cx_w, y1 + 0.162, cz_w, 0.16],
+                                color: [0.06, 0.14, 0.55, 1.0],
                             });
                         }
                         if revealed && face_len >= 1.5 && y1 >= 1.65 {
