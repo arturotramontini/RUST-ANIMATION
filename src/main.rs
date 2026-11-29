@@ -5129,24 +5129,62 @@ fn main() {
                                                 && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                             if enter_pressed {
                                                 let raw = app_state.goto_wall_id.trim();
-                                                let (num_str, prefer_outer) = if let Some(s) = raw.strip_suffix(['e', 'E']) {
-                                                    (s.trim(), true)
+                                                let (num_str, explicit_outer) = if let Some(s) = raw.strip_suffix(['e', 'E']) {
+                                                    (s.trim(), Some(true))
                                                 } else if let Some(s) = raw.strip_suffix(['i', 'I']) {
-                                                    (s.trim(), false)
+                                                    (s.trim(), Some(false))
                                                 } else {
-                                                    (raw, app_state.goto_wall_outer)
+                                                    (raw, None)
                                                 };
                                                 if let Ok(id) = num_str.parse::<usize>() {
+                                                    let resolved_target = if let Some(outer) = explicit_outer {
+                                                        app_state.maze.wall_target_point(id, outer)
+                                                    } else {
+                                                        let p_in = app_state.maze.wall_target_point(id, false);
+                                                        let p_out = app_state.maze.wall_target_point(id, true);
+                                                        match (p_in, p_out) {
+                                                            (Some(pi), Some(po)) => {
+                                                                let ch_pos = app_state
+                                                                    .characters
+                                                                    .get(app_state.current_turn_player_idx)
+                                                                    .map(|c| c.world_pos)
+                                                                    .unwrap_or((0.0, 0.0));
+                                                                let path_len = |pts: &[(f64, f64)]| -> f64 {
+                                                                    let mut tot = 0.0;
+                                                                    let mut prev = ch_pos;
+                                                                    for &p in pts {
+                                                                        tot += ((p.0 - prev.0).powi(2) + (p.1 - prev.1).powi(2)).sqrt();
+                                                                        prev = p;
+                                                                    }
+                                                                    tot
+                                                                };
+                                                                let (path_i, _) = app_state.maze.compute_path_to_point(ch_pos, pi);
+                                                                let (path_o, _) = app_state.maze.compute_path_to_point(ch_pos, po);
+                                                                match (path_i.is_empty(), path_o.is_empty()) {
+                                                                    (false, false) => {
+                                                                        if path_len(&path_i) <= path_len(&path_o) {
+                                                                            Some(pi)
+                                                                        } else {
+                                                                            Some(po)
+                                                                        }
+                                                                    }
+                                                                    (false, true) => Some(pi),
+                                                                    (true, false) => Some(po),
+                                                                    (true, true) => Some(pi),
+                                                                }
+                                                            }
+                                                            (Some(pi), None) => Some(pi),
+                                                            (None, Some(po)) => Some(po),
+                                                            (None, None) => None,
+                                                        }
+                                                    };
                                                     if app_state.maze.visited_walls.contains(&id) {
                                                         app_state.last_turn_event = Some(format!(
                                                             "⚠️ Muro #{} già visitato! Scegli un altro muro.",
                                                             id
                                                         ));
                                                         app_state.focus_goto_wall = true;
-                                                    } else if let Some(target_pt) = app_state
-                                                        .maze
-                                                        .wall_target_point(id, prefer_outer)
-                                                    {
+                                                    } else if let Some(target_pt) = resolved_target {
                                                         app_state.click_move_marker = Some(target_pt);
                                                         app_state.cam_centered_on_maze = false;
                                                         app_state.cam_pan_offset = [0.0, 0.0, 0.0];
