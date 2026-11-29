@@ -221,7 +221,7 @@ fn default_maze_win() -> FloatingWinRect {
 fn default_game_win() -> FloatingWinRect {
     FloatingWinRect {
         pos: [27.125, 640.6875],
-        size: [204.875, 95.6875],
+        size: [202.875, 95.6875],
         open: true,
     }
 }
@@ -237,16 +237,16 @@ fn default_goto_wall_win() -> FloatingWinRect {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            main_window_pos: Some([1036, 359]),
+            main_window_pos: Some([1036, 295]),
             main_window_size: [1638.0, 1084.0],
             gpu_win: FloatingWinRect {
-                pos: [396.375, 38.53125],
-                size: [1182.125, 1045.4688],
+                pos: [396.375, 0.0],
+                size: [1210.125, 1098.0],
                 open: true,
             },
             perf_win: FloatingWinRect {
                 pos: [3.5, 25.5625],
-                size: [330.375, 242.6875],
+                size: [283.21875, 34.6875],
                 open: true,
             },
             chars_win: FloatingWinRect {
@@ -3800,15 +3800,6 @@ fn main() {
                         let ref_heading_yaw = app_state.reference_heading_yaw();
                         // Se la camera è stata ancorata al centro del labirinto (tramite il pulsante Vista 95%),
                         // aggiorniamo `cam_pan_offset` così il labirinto resta fermo al centro della finestra GPU anche mentre cammini!
-                        let any_moving = move_key_active
-                            || app_state
-                                .characters
-                                .iter()
-                                .any(|c| c.visible && !c.auto_path.is_empty());
-                        if any_moving && app_state.cam_centered_on_maze {
-                            app_state.cam_centered_on_maze = false;
-                            app_state.cam_pan_offset = [0.0, 0.52, 0.0];
-                        }
                         if app_state.cam_centered_on_maze {
                             let maze_cx = (app_state.maze.origin_sw_pos.0
                                 + app_state.maze.actual_width_ew_m * 0.5)
