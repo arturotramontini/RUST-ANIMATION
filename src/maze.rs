@@ -2728,7 +2728,7 @@ impl HedgeMaze {
                     out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z1 as f32], world_normal: n, color: col });
                     out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z0 as f32], world_normal: n, color: col });
                 }
-                for &(f_orig, f_right, f_norm, bit_flag) in &faces {
+                for &(f_orig, f_right, f_norm, _bit_flag) in &faces {
                     // Indicatore sul bordo superiore se il muro è già stato visitato
                     if is_visited_wall && face_len >= 0.6 {
                         push_face_quad(
@@ -2750,7 +2750,7 @@ impl HedgeMaze {
                         .find(|p| p.wall_id == w.wall_id)
                         .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx));
                     if let Some((paint, paint_value, revealed, owner_idx)) = painting_entry {
-                        if revealed && (paint.face_mask & bit_flag) != 0 && face_len >= 1.5 && y1 >= 1.65 {
+                        if revealed && face_len >= 1.5 && y1 >= 1.65 {
                             let p_cu = face_len * 0.5;
                             let p_cv = (y1 * 0.45).clamp(0.75, 1.45);
                             let p_half_w = ((face_len - 0.6) * 0.35).clamp(0.42, 0.75);
