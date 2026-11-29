@@ -9,7 +9,6 @@ use maze::{HedgeMaze, CORRIDOR_WIDTH_M, WALL_HEIGHT_M, WALL_THICKNESS_M};
 use serde::{Deserialize, Serialize};
 use skeleton::{CharacterKind, Expression, GpuSegmentInstance, RenderOptions, Skeleton, SolidVertex};
 use std::collections::VecDeque;
-use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use wgpu::util::DeviceExt;
@@ -25,6 +24,24 @@ const TARGET_FPS: u32 = 20;
 const FRAME_DURATION: Duration = Duration::from_millis(1000 / TARGET_FPS as u64); // 50 ms (20 FPS)
 const ROLLING_WINDOW: usize = 25;
 const STATE_FILE_PATH: &str = "app_state.json";
+
+fn app_data_dir() -> std::path::PathBuf {
+    let is_app_bundle = std::env::current_exe()
+        .ok()
+        .map(|p| p.to_string_lossy().contains(".app/Contents/MacOS"))
+        .unwrap_or(false);
+    if is_app_bundle {
+        if let Ok(home) = std::env::var("HOME") {
+            let dir = std::path::PathBuf::from(home)
+                .join("Library")
+                .join("Application Support")
+                .join("RustAnimation");
+            let _ = std::fs::create_dir_all(&dir);
+            return dir;
+        }
+    }
+    std::path::PathBuf::from(".")
+}
 
 // ============================================================================
 // STATO PERSISTENTE IN JSON (Stato del gioco + Posizione/Dimensione finestre)
@@ -428,7 +445,8 @@ impl AppState {
         ];
     }
     pub fn load_or_default() -> Self {
-        let path = Path::new(STATE_FILE_PATH);
+        let path_buf = app_data_dir().join(STATE_FILE_PATH);
+        let path = path_buf.as_path();
         if path.exists() {
             match std::fs::read_to_string(path) {
                 Ok(json) => match serde_json::from_str::<AppState>(&json) {
@@ -483,12 +501,13 @@ impl AppState {
     }
 
     pub fn save_to_file(&self) {
+        let path = app_data_dir().join(STATE_FILE_PATH);
         match serde_json::to_string_pretty(self) {
             Ok(json) => {
-                if let Err(e) = std::fs::write(STATE_FILE_PATH, json) {
-                    eprintln!(" Errore salvataggio '{}': {}", STATE_FILE_PATH, e);
+                if let Err(e) = std::fs::write(&path, json) {
+                    eprintln!(" Errore salvataggio '{}': {}", path.display(), e);
                 } else {
-                    println!(" Stato salvato in '{}'", STATE_FILE_PATH);
+                    println!(" Stato salvato in '{}'", path.display());
                 }
             }
             Err(e) => {
@@ -500,16 +519,22 @@ impl AppState {
     fn named_save_path(name: &str) -> String {
         let clean = name.trim();
         let base = if clean.is_empty() { "labirinto_1" } else { clean };
-        if base.ends_with(".json") {
-            format!("saves/{}", base)
+        let file_name = if base.ends_with(".json") {
+            base.to_string()
         } else {
-            format!("saves/{}.json", base)
-        }
+            format!("{}.json", base)
+        };
+        app_data_dir()
+            .join("saves")
+            .join(file_name)
+            .to_string_lossy()
+            .into_owned()
     }
 
     pub fn save_to_named_file(&mut self) {
         let path = Self::named_save_path(&self.save_name);
-        if let Err(e) = std::fs::create_dir_all("saves") {
+        let saves_dir = app_data_dir().join("saves");
+        if let Err(e) = std::fs::create_dir_all(&saves_dir) {
             self.save_status_msg = Some(format!("Errore cartella saves: {}", e));
             return;
         }
