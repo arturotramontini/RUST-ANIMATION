@@ -1399,7 +1399,7 @@ impl HedgeMaze {
         if !self.enabled {
             return false;
         }
-        let max_d2 = 2.1 * 2.1;
+        let max_d2 = 4.0 * 4.0;
         let (fx, fz) = ((yaw as f64).sin(), (yaw as f64).cos());
         let mut best_idx: Option<usize> = None;
         let mut best_d2 = max_d2;
@@ -1660,7 +1660,7 @@ impl HedgeMaze {
         if !self.enabled {
             return None;
         }
-        let max_d2 = 2.1 * 2.1;
+        let max_d2 = 4.0 * 4.0;
         let mut best: Option<(f64, WallKind)> = None;
 
         for w in &self.walls {
@@ -1708,7 +1708,7 @@ impl HedgeMaze {
         if !self.enabled {
             return None;
         }
-        let max_d2 = 2.1 * 2.1;
+        let max_d2 = 4.0 * 4.0;
         let mut best_idx: Option<usize> = None;
         let mut best_d2 = max_d2;
 
@@ -2968,13 +2968,13 @@ impl HedgeMaze {
                         .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx, p.kind));
                     if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) = painting_entry {
                         if paint_kind != PaintingKind::Normal {
-                            // Cubetto viola di 1 cm per lato sul bordo superiore del muro a metà larghezza
-                            let cx_w = (x0 + x1) * 0.5;
-                            let cz_w = (z0 + z1) * 0.5;
+                            // Piccola sfera viola discreta (18 cm) appoggiata al centro del bordo superiore del muro
+                            let cx_w = ((x0 + x1) * 0.5) as f32;
+                            let cz_w = ((z0 + z1) * 0.5) as f32;
                             out_segments.push(GpuSegmentInstance {
-                                start_and_radius: [cx_w as f32, y1, cz_w as f32, 0.005],
-                                end_and_thickness: [cx_w as f32, y1 + 0.01, cz_w as f32, 0.005],
-                                color: [0.65, 0.15, 0.95, 1.0],
+                                start_and_radius: [cx_w, y1 + 0.09, cz_w, 0.09],
+                                end_and_thickness: [cx_w, y1 + 0.092, cz_w, 0.09],
+                                color: [0.65, 0.20, 0.90, 1.0],
                             });
                         }
                         if revealed && face_len >= 1.5 && y1 >= 1.65 {
@@ -3002,7 +3002,7 @@ impl HedgeMaze {
                                 f_orig[2] + f_norm[2] * 0.008,
                             ];
                             let bg_col = if paint_kind == PaintingKind::Vortex {
-                                [0.04, 0.04, 0.06, 1.0]
+                                [0.96, 0.96, 0.96, 1.0]
                             } else {
                                 paint.bg_color
                             };

@@ -589,6 +589,18 @@ impl AppState {
         pending_next
     }
 
+    pub fn active_turn_pos_yaw(&self) -> ((f64, f64), f32) {
+        let idx = match self.active_target {
+            ControlTarget::Character(i) => i,
+            ControlTarget::All => self.current_turn_player_idx,
+        };
+        if let Some(ch) = self.characters.get(idx) {
+            (ch.world_pos, ch.heading_yaw)
+        } else {
+            (self.reference_world_pos(), self.reference_heading_yaw())
+        }
+    }
+
     pub fn set_top_down_maze_view(&mut self, vp_w: u32, vp_h: u32) {
         self.cam_centered_on_maze = true;
         self.cam_pitch = std::f32::consts::FRAC_PI_2;
@@ -3167,6 +3179,7 @@ fn main() {
     let mut hover_wall_id: Option<usize> = None;
     let mut last_hover_wall_check = std::time::Instant::now();
     let mut pending_turn_switch: Option<(usize, std::time::Instant)> = None;
+    let mut special_painting_toast: Option<(String, std::time::Instant)> = None;
     let mut prev_active_player_idx = match app_state.active_target {
         ControlTarget::Character(idx) => idx,
         ControlTarget::All => app_state.current_turn_player_idx,
@@ -3427,8 +3440,7 @@ fn main() {
                                     }
                                     KeyCode::KeyX => {
                                         if !app_state.is_dog_active() {
-                                            let ref_pos = app_state.reference_world_pos();
-                                            let ref_yaw = app_state.reference_heading_yaw();
+                                            let (ref_pos, ref_yaw) = app_state.active_turn_pos_yaw();
                                             app_state.maze.demolish_nearest_wall(ref_pos, ref_yaw);
                                         }
                                     }
@@ -3662,8 +3674,51 @@ fn main() {
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
                                                         let is_special = p.kind != crate::maze::PaintingKind::Normal;
-                                                        let base_bonus = if is_special { 1000 } else { 200 };
-                                                        app_state.characters[idx].steps_available += base_bonus;
+                                                        match p.kind {
+                                                            crate::maze::PaintingKind::Vortex => {
+                                                                app_state.characters[idx].steps_available =
+                                                                    app_state.characters[idx].steps_available.saturating_sub(200);
+                                                                for j in 0..app_state.characters.len() {
+                                                                    if j != idx
+                                                                        && app_state.characters[j].visible
+                                                                        && app_state.characters[j].kind != CharacterKind::Dog
+                                                                    {
+                                                                        app_state.characters[j].steps_available += 200;
+                                                                    }
+                                                                }
+                                                            }
+                                                            crate::maze::PaintingKind::Treasure => {
+                                                                app_state.characters[idx].steps_available += 1000;
+                                                                for j in 0..app_state.characters.len() {
+                                                                    if j != idx
+                                                                        && app_state.characters[j].visible
+                                                                        && app_state.characters[j].kind != CharacterKind::Dog
+                                                                    {
+                                                                        app_state.characters[j].steps_available =
+                                                                            app_state.characters[j].steps_available.saturating_sub(200);
+                                                                    }
+                                                                }
+                                                            }
+                                                            crate::maze::PaintingKind::Normal => {
+                                                                app_state.characters[idx].steps_available += 200;
+                                                            }
+                                                        }
+                                                        if is_special {
+                                                            let msg = if p.kind == crate::maze::PaintingKind::Vortex {
+                                                                format!(
+                                                                    "🌪️ VORTICE SUCCHIA SOLDI!\nGiocatore {}: -{} monete, -200 passi | Altri: +200 passi!",
+                                                                    idx + 1,
+                                                                    p.value
+                                                                )
+                                                            } else {
+                                                                format!(
+                                                                    "💎 QUADRO DI VALORE!\nGiocatore {}: +{} monete, +1000 passi | Altri: -200 passi!",
+                                                                    idx + 1,
+                                                                    p.value
+                                                                )
+                                                            };
+                                                            special_painting_toast = Some((msg, std::time::Instant::now()));
+                                                        }
                                                         if in_room {
                                                             p.value += 500;
                                                             app_state.characters[idx].steps_available += 100;
@@ -4833,8 +4888,7 @@ fn main() {
                                     if ui.button("🔨 Demolisci Muro [X]").clicked()
                                         && !app_state.is_dog_active()
                                     {
-                                        let pos = app_state.reference_world_pos();
-                                        let yaw = app_state.reference_heading_yaw();
+                                        let (pos, yaw) = app_state.active_turn_pos_yaw();
                                         app_state.maze.demolish_nearest_wall(pos, yaw);
                                     }
                                     if ui.button("🧱 Costruisci Muro [B]").clicked()
@@ -5826,6 +5880,24 @@ fn main() {
                                     });
                             }
 
+                            if let Some((ref msg, started_at)) = special_painting_toast {
+                                if started_at.elapsed().as_secs_f32() < 3.0 {
+                                    egui::Window::new("✨ Quadro Speciale")
+                                        .collapsible(false)
+                                        .resizable(false)
+                                        .anchor(egui::Align2::CENTER_CENTER, [0.0, -70.0])
+                                        .show(ctx, |ui| {
+                                            ui.label(
+                                                egui::RichText::new(msg)
+                                                    .size(18.0)
+                                                    .strong(),
+                                            );
+                                        });
+                                } else {
+                                    special_painting_toast = None;
+                                }
+                            }
+
                             if let Some((next_idx, started_at)) = pending_turn_switch {
                                 let rem = (3.0 - started_at.elapsed().as_secs_f32()).max(0.0);
                                 egui::Window::new("⏸️ Passi Esauriti")
@@ -5892,6 +5964,24 @@ fn main() {
                                             }
                                         });
                                     });
+                            }
+
+                            if let Some((ref msg, started_at)) = special_painting_toast {
+                                if started_at.elapsed().as_secs_f32() < 3.0 {
+                                    egui::Window::new("✨ Quadro Speciale")
+                                        .collapsible(false)
+                                        .resizable(false)
+                                        .anchor(egui::Align2::CENTER_CENTER, [0.0, -70.0])
+                                        .show(ctx, |ui| {
+                                            ui.label(
+                                                egui::RichText::new(msg)
+                                                    .size(18.0)
+                                                    .strong(),
+                                            );
+                                        });
+                                } else {
+                                    special_painting_toast = None;
+                                }
                             }
 
                             if let Some((next_idx, started_at)) = pending_turn_switch {
