@@ -20,6 +20,7 @@ In **RUST-ANIMATION** controlli un gruppo di personaggi (**Giocatore 1 - Uomo**,
   - **Tasto destro**: sposta la vista (*pan*)
   - **Rotellina / scroll**: zoom
   - **Tasto centrale**: ruota la direzione del personaggio
+- **`C`**: porta la visuale dietro al personaggio attivo
 - **`Shift + C`**: vista dall'alto centrata sull'intero labirinto
 
 ---
