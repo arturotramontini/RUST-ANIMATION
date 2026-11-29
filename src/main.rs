@@ -76,6 +76,12 @@ pub struct CharacterState {
     /// Percorso automatico (click-to-move) verso il punto cliccato col mouse
     #[serde(skip)]
     pub auto_path: VecDeque<(f64, f64)>,
+    /// Nickname opzionale del giocatore
+    #[serde(default)]
+    pub nickname: String,
+    /// ID del muro scelto tramite casella di testo per la mossa di turno
+    #[serde(skip)]
+    pub target_wall_id: Option<usize>,
 }
 
 fn default_true() -> bool {
@@ -107,6 +113,12 @@ pub struct AppState {
     pub chars_win: FloatingWinRect,
     #[serde(default = "default_maze_win")]
     pub maze_win: FloatingWinRect,
+    #[serde(default = "default_game_win")]
+    pub game_win: FloatingWinRect,
+    #[serde(default = "default_goto_wall_win")]
+    pub goto_wall_win: FloatingWinRect,
+    #[serde(default)]
+    pub player_wins: Vec<FloatingWinRect>,
 
     // Stato del Labirinto di Siepi (Tappa 2)
     #[serde(default)]
@@ -165,6 +177,18 @@ pub struct AppState {
     pub goto_wall_id: String,
     #[serde(default)]
     pub goto_wall_outer: bool,
+    /// Indice (0-based) del giocatore di turno
+    #[serde(default)]
+    pub current_turn_player_idx: usize,
+    /// Messaggio dell'ultimo evento di turno
+    #[serde(skip)]
+    pub last_turn_event: Option<String>,
+    /// Richiede il focus sulla casella 'Vai a Muro #' al cambio turno
+    #[serde(skip)]
+    pub focus_goto_wall: bool,
+    /// Cambio turno ritardato (prossimo giocatore, secondi rimanenti) dopo aver raggiunto il muro
+    #[serde(skip)]
+    pub pending_turn_switch: Option<(usize, f32)>,
 }
 
 fn default_save_name() -> String {
@@ -179,6 +203,22 @@ fn default_maze_win() -> FloatingWinRect {
     FloatingWinRect {
         pos: [16.0, 560.0],
         size: [298.0, 275.0],
+        open: true,
+    }
+}
+
+fn default_game_win() -> FloatingWinRect {
+    FloatingWinRect {
+        pos: [20.0, 420.0],
+        size: [280.0, 150.0],
+        open: true,
+    }
+}
+
+fn default_goto_wall_win() -> FloatingWinRect {
+    FloatingWinRect {
+        pos: [20.0, 320.0],
+        size: [220.0, 80.0],
         open: true,
     }
 }
@@ -204,6 +244,9 @@ impl Default for AppState {
                 open: true,
             },
             maze_win: default_maze_win(),
+            game_win: default_game_win(),
+            goto_wall_win: default_goto_wall_win(),
+            player_wins: Vec::new(),
             maze: HedgeMaze::default(),
             pebbles: Vec::new(),
             show_ariadne_threads: true,
@@ -229,6 +272,8 @@ impl Default for AppState {
                     drop_pebbles: true,
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
+                    nickname: String::new(),
+                    target_wall_id: None,
                 },
                 CharacterState {
                     name: "Donna".to_string(),
@@ -247,6 +292,8 @@ impl Default for AppState {
                     drop_pebbles: true,
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
+                    nickname: String::new(),
+                    target_wall_id: None,
                 },
                 CharacterState {
                     name: "Cane".to_string(),
@@ -265,6 +312,8 @@ impl Default for AppState {
                     drop_pebbles: true,
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
+                    nickname: String::new(),
+                    target_wall_id: None,
                 },
             ],
             active_target: ControlTarget::All,
@@ -290,6 +339,10 @@ impl Default for AppState {
             save_status_msg: None,
             goto_wall_id: String::new(),
             goto_wall_outer: false,
+            current_turn_player_idx: 0,
+            last_turn_event: None,
+            focus_goto_wall: false,
+            pending_turn_switch: None,
         }
     }
 }
@@ -489,6 +542,16 @@ impl AppState {
     /// - Se comandiamo un singolo personaggio -> la posizione di quel personaggio
     /// - Se comandiamo "Tutti insieme" -> il baricentro dei personaggi visibili (o di tutti se nessuno Ã¨ visibile)
     pub fn reference_world_pos(&self) -> (f64, f64) {
+        if self.maze.enabled {
+            if let Some(c) = self.characters.get(self.current_turn_player_idx) {
+                if c.visible && c.kind != CharacterKind::Dog {
+                    return (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1);
+                }
+            }
+            if let Some(c) = self.characters.iter().find(|c| c.visible && c.kind != CharacterKind::Dog) {
+                return (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1);
+            }
+        }
         match self.active_target {
             ControlTarget::Character(idx) => self
                 .characters
@@ -2843,6 +2906,8 @@ fn main() {
     let mut arrow_left_held = false;
     let mut arrow_right_held = false;
     let mut show_help_window = false;
+    let mut show_exit_confirm = false;
+    let mut exit_action: Option<bool> = None;
     let mut overlap_check_timer = 0.0_f32;
     let mut overlap_escape_target: Option<(usize, (f64, f64))> = None;
 
@@ -2852,23 +2917,29 @@ fn main() {
     let mut hud_vertices: Vec<HudVertex> = Vec::with_capacity(max_hud_vertices);
 
     event_loop
-        .run(move |event, elwt| match event {
+        .run(move |event, elwt| {
+            if let Some(save_before_exit) = exit_action.take() {
+                if save_before_exit {
+                    let sf = window.scale_factor();
+                    let inner = window.inner_size().to_logical::<f32>(sf);
+                    app_state.main_window_size = [inner.width, inner.height];
+                    if let Ok(pos) = window.outer_position() {
+                        let lpos = pos.to_logical::<i32>(sf);
+                        app_state.main_window_pos = Some([lpos.x, lpos.y]);
+                    }
+                    app_state.save_to_file();
+                }
+                elwt.exit();
+                return;
+            }
+            match event {
             Event::WindowEvent { event, window_id } if window_id == window.id() => {
                 // Passiamo prima l'evento a egui_state
                 let egui_resp = egui_state.on_window_event(&window, &event);
 
                 match event {
                     WindowEvent::CloseRequested => {
-                        // Aggiorna dimensioni e posizione finestra principale prima di salvare il JSON
-                        let sf = window.scale_factor();
-                        let inner = window.inner_size().to_logical::<f32>(sf);
-                        app_state.main_window_size = [inner.width, inner.height];
-                        if let Ok(pos) = window.outer_position() {
-                            let lpos = pos.to_logical::<i32>(sf);
-                            app_state.main_window_pos = Some([lpos.x, lpos.y]);
-                        }
-                        app_state.save_to_file();
-                        elwt.exit();
+                        show_exit_confirm = true;
                     }
                     WindowEvent::Moved(phys_pos) => {
                         let sf = window.scale_factor();
@@ -2919,16 +2990,28 @@ fn main() {
                                     arrow_down_held = is_pressed;
                                 }
                                 KeyCode::ArrowLeft => {
-                                    // Solo alla transizione di pressione: forza l'angolo al multiplo di 45° successivo
+                                    // Solo alla transizione di pressione: ruota SOLO il giocatore di turno di +45°
                                     if is_pressed && !arrow_left_held && !event.repeat {
-                                        app_state.rotate_target_heading_snap_45(1);
+                                        let len = app_state.characters.len();
+                                        if len > 0 {
+                                            let t_idx = app_state.current_turn_player_idx % len;
+                                            let step = std::f32::consts::FRAC_PI_4;
+                                            let snapped = (app_state.characters[t_idx].heading_yaw / step).round() * step + step;
+                                            app_state.characters[t_idx].heading_yaw = snapped.rem_euclid(std::f32::consts::TAU);
+                                        }
                                     }
                                     arrow_left_held = is_pressed;
                                 }
                                 KeyCode::ArrowRight => {
-                                    // Solo alla transizione di pressione: forza l'angolo al multiplo di 45° precedente
+                                    // Solo alla transizione di pressione: ruota SOLO il giocatore di turno di -45°
                                     if is_pressed && !arrow_right_held && !event.repeat {
-                                        app_state.rotate_target_heading_snap_45(-1);
+                                        let len = app_state.characters.len();
+                                        if len > 0 {
+                                            let t_idx = app_state.current_turn_player_idx % len;
+                                            let step = std::f32::consts::FRAC_PI_4;
+                                            let snapped = (app_state.characters[t_idx].heading_yaw / step).round() * step - step;
+                                            app_state.characters[t_idx].heading_yaw = snapped.rem_euclid(std::f32::consts::TAU);
+                                        }
                                     }
                                     arrow_right_held = is_pressed;
                                 }
@@ -2938,11 +3021,12 @@ fn main() {
                             if is_pressed && !egui_ctx.wants_keyboard_input() {
                                 match code {
                                     KeyCode::Escape => {
-                                        if show_help_window {
+                                        if show_exit_confirm {
+                                            show_exit_confirm = false;
+                                        } else if show_help_window {
                                             show_help_window = false;
                                         } else {
-                                            app_state.save_to_file();
-                                            elwt.exit();
+                                            show_exit_confirm = true;
                                         }
                                     }
                                     // I tasti 1, 2, 3, 4 definiscono il tipo di movimento selezionato
@@ -3213,6 +3297,11 @@ fn main() {
                                 }
 
                                 app_state.characters[idx].blocked_by_obstacle = blocked;
+                                if blocked {
+                                    app_state.characters[idx].heading_yaw =
+                                        (app_state.characters[idx].heading_yaw + std::f32::consts::FRAC_PI_4)
+                                            .rem_euclid(std::f32::consts::TAU);
+                                }
 
                                 if !blocked && (new_pos.0 != cur_pos.0 || new_pos.1 != cur_pos.1) {
                                     app_state.characters[idx].world_pos = new_pos;
@@ -3269,11 +3358,59 @@ fn main() {
                                         app_state.characters[idx].auto_path.pop_front();
                                         if !app_state.characters[idx].auto_path.is_empty() {
                                             any_auto_walking = true;
-                                        } else if let Some(paint_yaw) = app_state
-                                            .maze
-                                            .nearby_painting_wall_yaw(app_state.characters[idx].world_pos)
-                                        {
-                                            app_state.characters[idx].heading_yaw = paint_yaw;
+                                        } else {
+                                            if let Some(wall_id) = app_state.characters[idx].target_wall_id.take() {
+                                                if !app_state.maze.visited_walls.contains(&wall_id) {
+                                                    app_state.maze.visited_walls.push(wall_id);
+                                                }
+                                                if let Some(p) = app_state
+                                                    .maze
+                                                    .paintings
+                                                    .iter_mut()
+                                                    .find(|p| p.wall_id == wall_id)
+                                                {
+                                                    if !p.revealed {
+                                                        p.revealed = true;
+                                                        p.owner_player_idx = Some(idx);
+                                                        app_state.last_turn_event = Some(format!(
+                                                            "Giocatore {} ha scoperto il quadro #{} ({} monete)!",
+                                                            idx + 1,
+                                                            p.id,
+                                                            p.value
+                                                        ));
+                                                    } else {
+                                                        let owner_num = p.owner_player_idx.map(|o| o + 1).unwrap_or(0);
+                                                        app_state.last_turn_event = Some(format!(
+                                                            "Muro #{}: il quadro #{} appartiene già al Giocatore {}.",
+                                                            wall_id, p.id, owner_num
+                                                        ));
+                                                    }
+                                                } else {
+                                                    app_state.last_turn_event = Some(format!(
+                                                        "Muro #{}: nessun quadro nascosto.",
+                                                        wall_id
+                                                    ));
+                                                }
+                                                // Passa il turno al giocatore umano successivo visibile dopo 2 secondi
+                                                let len = app_state.characters.len();
+                                                if len > 0 {
+                                                    for step in 1..=len {
+                                                        let next_idx = (idx + step) % len;
+                                                        if app_state.characters[next_idx].visible
+                                                            && app_state.characters[next_idx].kind != CharacterKind::Dog
+                                                        {
+                                                            app_state.pending_turn_switch = Some((next_idx, 2.0));
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            if let Some(paint_yaw) = app_state
+                                                .maze
+                                                .nearby_painting_wall_yaw(app_state.characters[idx].world_pos)
+                                            {
+                                                app_state.characters[idx].heading_yaw = paint_yaw;
+                                            }
                                         }
                                         app_state.characters[idx].blocked_by_obstacle = false;
                                         continue;
@@ -3327,7 +3464,8 @@ fn main() {
                                         }
                                     }
                                     let near_final_goal = app_state.characters[idx].auto_path.len() == 1 && dist < 1.5;
-                                    let too_close_to_stationary = app_state
+                                    let too_close_to_stationary = (app_state.characters[idx].kind != CharacterKind::Dog || near_final_goal)
+                                        && app_state
                                         .characters
                                         .iter()
                                         .enumerate()
@@ -3348,6 +3486,27 @@ fn main() {
                                         // Si ferma prima di sovrapporsi a un personaggio già fermo o se bloccato
                                         app_state.characters[idx].auto_path.clear();
                                         app_state.characters[idx].blocked_by_obstacle = blocked && !too_close_to_stationary;
+                                        if blocked && !too_close_to_stationary {
+                                            app_state.characters[idx].auto_path.clear();
+                                            app_state.characters[idx].target_wall_id = None;
+                                            app_state.characters[idx].heading_yaw =
+                                                (app_state.characters[idx].heading_yaw + std::f32::consts::FRAC_PI_2)
+                                                    .rem_euclid(std::f32::consts::TAU);
+                                            if app_state.characters[idx].kind == CharacterKind::Dog {
+                                                let turn_idx = app_state
+                                                    .current_turn_player_idx
+                                                    .min(app_state.characters.len().saturating_sub(1));
+                                                if app_state.characters.get(turn_idx).map_or(false, |c| {
+                                                    c.visible && c.kind != CharacterKind::Dog
+                                                }) {
+                                                    let goal = app_state.characters[turn_idx].world_pos;
+                                                    let (d_path, _) = app_state
+                                                        .maze
+                                                        .compute_path_to_point(app_state.characters[idx].world_pos, goal);
+                                                    app_state.characters[idx].auto_path = d_path.into();
+                                                }
+                                            }
+                                        }
                                         if let Some(paint_yaw) = app_state
                                             .maze
                                             .nearby_painting_wall_yaw(app_state.characters[idx].world_pos)
@@ -3392,6 +3551,11 @@ fn main() {
                                     let (_, blocked) =
                                         app_state.maze.resolve_movement(cur_pos, 0.0, 0.0, yaw);
                                     app_state.characters[idx].blocked_by_obstacle = blocked;
+                                if blocked {
+                                    app_state.characters[idx].heading_yaw =
+                                        (app_state.characters[idx].heading_yaw + std::f32::consts::FRAC_PI_4)
+                                            .rem_euclid(std::f32::consts::TAU);
+                                }
                                 }
                             }
                             if !any_auto_walking {
@@ -3567,6 +3731,34 @@ fn main() {
                                     );
                                     app_state.characters[i].world_pos = new_i;
                                     app_state.characters[j].world_pos = new_j;
+                                }
+                            }
+                        }
+                        for ch in &mut app_state.characters {
+                            if ch.visible {
+                                ch.world_pos = app_state.maze.clamp_pos_inside(ch.world_pos, 0.55);
+                            }
+                        }
+                        if let Some((next_idx, ref mut rem)) = app_state.pending_turn_switch {
+                            *rem -= dt;
+                            if *rem <= 0.0 {
+                                app_state.current_turn_player_idx = next_idx;
+                                app_state.focus_goto_wall = true;
+                                app_state.cam_centered_on_maze = false;
+                                app_state.cam_pan_offset = [0.0, 0.0, 0.0];
+                                app_state.pending_turn_switch = None;
+                                // Il cane si muove verso il nuovo giocatore di turno
+                                let next_pos = app_state.characters[next_idx].world_pos;
+                                for dog_idx in 0..app_state.characters.len() {
+                                    if app_state.characters[dog_idx].visible
+                                        && app_state.characters[dog_idx].kind == CharacterKind::Dog
+                                    {
+                                        let dog_pos = app_state.characters[dog_idx].world_pos;
+                                        let (d_path, _) = app_state
+                                            .maze
+                                            .compute_path_to_point(dog_pos, next_pos);
+                                        app_state.characters[dog_idx].auto_path = d_path.into();
+                                    }
                                 }
                             }
                         }
@@ -3835,6 +4027,7 @@ fn main() {
                             // FINESTRA FLOTTANTE 1: FPS & Tempi di Preparazione
                             // ------------------------------------------------------------
                             let perf_win = egui::Window::new("⏱ FPS & Tempi (GPU Metal)")
+                                .default_open(false)
                                 .id(egui::Id::new("win_perf_stats"))
                                 .default_pos(app_state.perf_win.pos)
                                 .default_size(app_state.perf_win.size)
@@ -3944,6 +4137,7 @@ fn main() {
                             // FINESTRA FLOTTANTE 2: Personaggi, Visibilità e Movimento
                             // ------------------------------------------------------------
                             let chars_win = egui::Window::new("👥 Personaggi & Visibilità")
+                                .default_open(false)
                                 .id(egui::Id::new("win_characters"))
                                 .default_pos(app_state.chars_win.pos)
                                 .default_size(app_state.chars_win.size)
@@ -4234,6 +4428,7 @@ fn main() {
                             // FINESTRA FLOTTANTE 3: Labirinto di Siepi (Tappa 2)
                             // ------------------------------------------------------------
                             let maze_win = egui::Window::new("🌿 Labirinto di Siepi (3D)")
+                                .default_open(false)
                                 .id(egui::Id::new("win_hedge_maze"))
                                 .default_pos(app_state.maze_win.pos)
                                 .default_size(app_state.maze_win.size)
@@ -4333,33 +4528,54 @@ fn main() {
                                             (raw, app_state.goto_wall_outer)
                                         };
                                         if let Ok(id) = num_str.parse::<usize>() {
-                                            if let Some(target_pt) = app_state
+                                            if app_state.maze.visited_walls.contains(&id) {
+                                                app_state.last_turn_event = Some(format!(
+                                                    "⚠️ Muro #{} già visitato! Scegli un altro muro.",
+                                                    id
+                                                ));
+                                                app_state.focus_goto_wall = true;
+                                            } else if let Some(target_pt) = app_state
                                                 .maze
                                                 .wall_target_point(id, prefer_outer)
                                             {
                                                 app_state.click_move_marker = Some(target_pt);
-                                                for idx in 0..app_state.characters.len() {
-                                                    if !app_state.characters[idx].visible {
-                                                        continue;
-                                                    }
-                                                    let should_move = match app_state.active_target
+                                                let len = app_state.characters.len();
+                                                if len > 0 {
+                                                    let mut turn_idx = app_state.current_turn_player_idx % len;
+                                                    if !app_state.characters[turn_idx].visible
+                                                        || app_state.characters[turn_idx].kind == CharacterKind::Dog
                                                     {
-                                                        ControlTarget::All => true,
-                                                        ControlTarget::Character(a_idx) => {
-                                                            app_state.move_all_together
-                                                                || idx == a_idx
+                                                        if let Some(v_idx) = app_state.characters.iter().position(|c| {
+                                                            c.visible && c.kind != CharacterKind::Dog
+                                                        }) {
+                                                            turn_idx = v_idx;
+                                                            app_state.current_turn_player_idx = v_idx;
                                                         }
-                                                    };
-                                                    if !should_move {
-                                                        continue;
                                                     }
-                                                    let ch_pos =
-                                                        app_state.characters[idx].world_pos;
-                                                    let (path, _) = app_state
-                                                        .maze
-                                                        .compute_path_to_point(ch_pos, target_pt);
-                                                    app_state.characters[idx].auto_path =
-                                                        path.into();
+                                                    if app_state.characters[turn_idx].visible
+                                                        && app_state.characters[turn_idx].kind != CharacterKind::Dog
+                                                    {
+                                                        app_state.characters[turn_idx].target_wall_id = Some(id);
+                                                        let ch_pos = app_state.characters[turn_idx].world_pos;
+                                                        let (path, _) = app_state
+                                                            .maze
+                                                            .compute_path_to_point(ch_pos, target_pt);
+                                                        app_state.characters[turn_idx].auto_path =
+                                                            path.into();
+                                                    }
+                                                    // Il cane si muove avvicinandosi al giocatore corrente
+                                                    for dog_idx in 0..len {
+                                                        if app_state.characters[dog_idx].visible
+                                                            && app_state.characters[dog_idx].kind == CharacterKind::Dog
+                                                        {
+                                                            let dog_pos = app_state.characters[dog_idx].world_pos;
+                                                            let (d_path, _) = app_state
+                                                                .maze
+                                                                .compute_path_to_point(dog_pos, target_pt);
+                                                            app_state.characters[dog_idx].auto_path =
+                                                                d_path.into();
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
@@ -4608,6 +4824,276 @@ fn main() {
                             // ------------------------------------------------------------
                             // FINESTRA FLOTTANTE 4: Finestra GPU 3D (con Bussola + Distanze in GPU)
                             // ------------------------------------------------------------
+                            // Finestra dedicata 'Vai al Muro' (solo numero muro + i/e + Invio)
+                            if app_state.maze.enabled {
+                                if let Some(win_resp) = egui::Window::new("🎯 Vai al Muro")
+                                    .default_pos(app_state.goto_wall_win.pos)
+                                    .default_size(app_state.goto_wall_win.size)
+                                    .show(ctx, |ui| {
+                                        let turn_idx = app_state
+                                            .current_turn_player_idx
+                                            .min(app_state.characters.len().saturating_sub(1));
+                                        if let Some(ch) = app_state.characters.get(turn_idx) {
+                                            let nick = if ch.nickname.trim().is_empty() {
+                                                ch.name.clone()
+                                            } else {
+                                                ch.nickname.trim().to_string()
+                                            };
+                                            ui.colored_label(
+                                                egui::Color32::from_rgb(255, 215, 90),
+                                                format!("Giocatore {} ({})", turn_idx + 1, nick),
+                                            );
+                                        }
+                                        ui.horizontal(|ui| {
+                                            ui.label(
+                                                egui::RichText::new("Muro #:")
+                                                    .size(18.0),
+                                            );
+                                            let resp_id = ui.add(
+                                                egui::TextEdit::singleline(&mut app_state.goto_wall_id)
+                                                    .font(egui::FontId::proportional(20.0))
+                                                    .desired_width(105.0),
+                                            );
+                                            if app_state.focus_goto_wall {
+                                                app_state.goto_wall_id.clear();
+                                                resp_id.request_focus();
+                                                app_state.focus_goto_wall = false;
+                                            }
+                                            if resp_id.changed() {
+                                                app_state.maze.highlighted_wall_id = None;
+                                            }
+                                            let enter_pressed = resp_id.lost_focus()
+                                                && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                                            if enter_pressed {
+                                                let raw = app_state.goto_wall_id.trim();
+                                                let (num_str, prefer_outer) = if let Some(s) = raw.strip_suffix(['e', 'E']) {
+                                                    (s.trim(), true)
+                                                } else if let Some(s) = raw.strip_suffix(['i', 'I']) {
+                                                    (s.trim(), false)
+                                                } else {
+                                                    (raw, app_state.goto_wall_outer)
+                                                };
+                                                if let Ok(id) = num_str.parse::<usize>() {
+                                                    if app_state.maze.visited_walls.contains(&id) {
+                                                        app_state.last_turn_event = Some(format!(
+                                                            "⚠️ Muro #{} già visitato! Scegli un altro muro.",
+                                                            id
+                                                        ));
+                                                        app_state.focus_goto_wall = true;
+                                                    } else if let Some(target_pt) = app_state
+                                                        .maze
+                                                        .wall_target_point(id, prefer_outer)
+                                                    {
+                                                        app_state.click_move_marker = Some(target_pt);
+                                                        app_state.cam_centered_on_maze = false;
+                                                        app_state.cam_pan_offset = [0.0, 0.0, 0.0];
+                                                        let len = app_state.characters.len();
+                                                        if len > 0 {
+                                                            let mut turn_idx = app_state.current_turn_player_idx % len;
+                                                            if !app_state.characters[turn_idx].visible
+                                                                || app_state.characters[turn_idx].kind == CharacterKind::Dog
+                                                            {
+                                                                if let Some(v_idx) = app_state.characters.iter().position(|c| {
+                                                                    c.visible && c.kind != CharacterKind::Dog
+                                                                }) {
+                                                                    turn_idx = v_idx;
+                                                                    app_state.current_turn_player_idx = v_idx;
+                                                                }
+                                                            }
+                                                            if app_state.characters[turn_idx].visible
+                                                                && app_state.characters[turn_idx].kind != CharacterKind::Dog
+                                                            {
+                                                                app_state.characters[turn_idx].target_wall_id = Some(id);
+                                                                let ch_pos = app_state.characters[turn_idx].world_pos;
+                                                                let (path, _) = app_state
+                                                                    .maze
+                                                                    .compute_path_to_point(ch_pos, target_pt);
+                                                                app_state.characters[turn_idx].auto_path =
+                                                                    path.into();
+                                                            }
+                                                            for dog_idx in 0..len {
+                                                                if app_state.characters[dog_idx].visible
+                                                                    && app_state.characters[dog_idx].kind == CharacterKind::Dog
+                                                                {
+                                                                    let dog_pos = app_state.characters[dog_idx].world_pos;
+                                                                    let (d_path, _) = app_state
+                                                                        .maze
+                                                                        .compute_path_to_point(dog_pos, target_pt);
+                                                                    app_state.characters[dog_idx].auto_path =
+                                                                        d_path.into();
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        });
+                                    }) {
+                                    let r = win_resp.response.rect;
+                                    app_state.goto_wall_win.pos = [r.min.x, r.min.y];
+                                    app_state.goto_wall_win.size = [r.width(), r.height()];
+                                }
+                            }
+
+                            // Finestra stato gioco quadri & turni
+                            if app_state.maze.enabled {
+                                let total_paintings = app_state.maze.paintings.len();
+                                let available_paintings = app_state
+                                    .maze
+                                    .paintings
+                                    .iter()
+                                    .filter(|p| !p.revealed)
+                                    .count();
+                                let initial_walls_count = app_state
+                                    .maze
+                                    .walls
+                                    .iter()
+                                    .filter(|w| {
+                                        w.wall_id > 0
+                                            && w.grid_edge.is_some()
+                                            && !matches!(w.kind, crate::maze::WallKind::SlidingDoor { .. })
+                                    })
+                                    .count();
+                                if let Some(win_resp) = egui::Window::new("🎨 Gioco Quadri")
+                                    .default_pos(app_state.game_win.pos)
+                                    .default_size(app_state.game_win.size)
+                                    .show(ctx, |ui| {
+                                        ui.label(format!("Muri iniziali: {}", initial_walls_count));
+                                        ui.label(format!(
+                                            "Quadri disponibili: {} / {}",
+                                            available_paintings, total_paintings
+                                        ));
+                                        let turn_idx = app_state
+                                            .current_turn_player_idx
+                                            .min(app_state.characters.len().saturating_sub(1));
+                                        if let Some(ch) = app_state.characters.get(turn_idx) {
+                                            let nick = if ch.nickname.trim().is_empty() {
+                                                ch.name.clone()
+                                            } else {
+                                                ch.nickname.trim().to_string()
+                                            };
+                                            ui.colored_label(
+                                                egui::Color32::from_rgb(255, 215, 90),
+                                                format!("Turno attuale: Giocatore {} ({})", turn_idx + 1, nick),
+                                            );
+                                        }
+                                        if let Some(ref msg) = app_state.last_turn_event {
+                                            ui.label(msg);
+                                        }
+                                        if total_paintings > 0 && available_paintings == 0 {
+                                            ui.separator();
+                                            let mut best_score = 0u32;
+                                            let mut winners: Vec<usize> = Vec::new();
+                                            for (idx, ch) in app_state.characters.iter().enumerate() {
+                                                if !ch.visible || ch.kind == CharacterKind::Dog {
+                                                    continue;
+                                                }
+                                                let score: u32 = app_state
+                                                    .maze
+                                                    .paintings
+                                                    .iter()
+                                                    .filter(|p| p.revealed && p.owner_player_idx == Some(idx))
+                                                    .map(|p| p.value)
+                                                    .sum();
+                                                if score > best_score {
+                                                    best_score = score;
+                                                    winners.clear();
+                                                    winners.push(idx + 1);
+                                                } else if score == best_score {
+                                                    winners.push(idx + 1);
+                                                }
+                                            }
+                                            if winners.len() == 1 {
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(100, 235, 130),
+                                                    format!("🏆 Vince Giocatore {} con {} monete!", winners[0], best_score),
+                                                );
+                                            } else if !winners.is_empty() {
+                                                let w_str: Vec<String> = winners.iter().map(|w| w.to_string()).collect();
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(100, 235, 130),
+                                                    format!("🏆 Pareggio tra Giocatori {} ({} monete)!", w_str.join(", "), best_score),
+                                                );
+                                            }
+                                        }
+                                    }) {
+                                    let r = win_resp.response.rect;
+                                    app_state.game_win.pos = [r.min.x, r.min.y];
+                                    app_state.game_win.size = [r.width(), r.height()];
+                                }
+
+                                // Finestre separate per ciascun giocatore (numero, nickname, quadri, totale, elenco)
+                                if app_state.player_wins.len() < app_state.characters.len() {
+                                    for idx in app_state.player_wins.len()..app_state.characters.len() {
+                                        app_state.player_wins.push(FloatingWinRect {
+                                            pos: [320.0 + (idx as f32) * 260.0, 420.0],
+                                            size: [245.0, 200.0],
+                                            open: true,
+                                        });
+                                    }
+                                }
+                                for idx in 0..app_state.characters.len() {
+                                    if !app_state.characters[idx].visible
+                                        || app_state.characters[idx].kind == CharacterKind::Dog
+                                    {
+                                        continue;
+                                    }
+                                    let owned: Vec<(usize, usize, u32)> = app_state
+                                        .maze
+                                        .paintings
+                                        .iter()
+                                        .filter(|p| p.revealed && p.owner_player_idx == Some(idx))
+                                        .map(|p| (p.id, p.wall_id, p.value))
+                                        .collect();
+                                    let total_val: u32 = owned.iter().map(|(_, _, v)| *v).sum();
+                                    let win_title = format!("👤 Giocatore {}", idx + 1);
+                                    if let Some(win_resp) = egui::Window::new(win_title)
+                                        .default_pos(app_state.player_wins[idx].pos)
+                                        .default_size(app_state.player_wins[idx].size)
+                                        .show(ctx, |ui| {
+                                            ui.horizontal(|ui| {
+                                                ui.label(format!("Giocatore #{}", idx + 1));
+                                                ui.label("Nick:");
+                                                ui.add(
+                                                    egui::TextEdit::singleline(&mut app_state.characters[idx].nickname)
+                                                        .hint_text("opzionale")
+                                                        .desired_width(95.0),
+                                                );
+                                            });
+                                            ui.label(format!("Quadri acquisiti: {}", owned.len()));
+                                            ui.label(format!("Totale valore: {} monete", total_val));
+                                        }) {
+                                        let r = win_resp.response.rect;
+                                        app_state.player_wins[idx].pos = [r.min.x, r.min.y];
+                                        app_state.player_wins[idx].size = [r.width(), r.height()];
+                                    }
+                                }
+                            }
+
+                            if show_exit_confirm {
+                                egui::Window::new("🚪 Conferma uscita")
+                                    .collapsible(false)
+                                    .resizable(false)
+                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                                    .show(ctx, |ui| {
+                                        ui.label("Vuoi salvare lo stato del gioco prima di uscire?");
+                                        ui.add_space(6.0);
+                                        ui.horizontal(|ui| {
+                                            if ui.button("Sì (Salva ed esci)").clicked() {
+                                                exit_action = Some(true);
+                                                show_exit_confirm = false;
+                                            }
+                                            if ui.button("No (Esci senza salvare)").clicked() {
+                                                exit_action = Some(false);
+                                                show_exit_confirm = false;
+                                            }
+                                            if ui.button("Annulla").clicked() {
+                                                show_exit_confirm = false;
+                                            }
+                                        });
+                                    });
+                            }
+
                             let gpu_win = egui::Window::new(format!(
                                 "🎮 Finestra GPU 3D — Controllo: {} (SX: Orbita | DX: Direzione | Centro: Pan)",
                                 app_state.active_target.label()
@@ -4698,18 +5184,15 @@ fn main() {
 
                                                 let mut marker_pos = None;
                                                 for idx in 0..app_state.characters.len() {
-                                                    let should_move = match app_state.active_target
-                                                    {
-                                                        ControlTarget::All => true,
-                                                        ControlTarget::Character(active_idx) => {
-                                                            app_state.move_all_together
-                                                                || idx == active_idx
-                                                        }
-                                                    };
-                                                    if !should_move
+                                                    let is_turn_player = idx == app_state.current_turn_player_idx;
+                                                    let is_dog = app_state.characters[idx].kind == CharacterKind::Dog;
+                                                    if !(is_turn_player || is_dog)
                                                         || !app_state.characters[idx].visible
                                                     {
                                                         continue;
+                                                    }
+                                                    if is_turn_player {
+                                                        app_state.characters[idx].target_wall_id = None;
                                                     }
                                                     let cur_pos =
                                                         app_state.characters[idx].world_pos;
@@ -4836,6 +5319,15 @@ fn main() {
                                         ui.label("• W / S / A / D / Q / Z: zoom, pitch, yaw camera");
                                         ui.label("• R: reset camera | P: pausa");
                                         ui.label("• H: apri/chiudi questo Help | Esc: chiudi Help (o esci)");
+                                        ui.add_space(6.0);
+                                        ui.separator();
+                                        ui.strong("🎨 Gioco dei Quadri (a turni, senza timer):");
+                                        ui.label("• Nel labirinto sono nascosti quadri di valore da 10 a 1000 monete.");
+                                        ui.label("• Puoi esplorare liberamente cliccando sul terreno (non attiva il turno).");
+                                        ui.label("• Per fare la tua mossa, digita il numero di muro (+ i/e) in 'Vai al Muro' e premi Invio.");
+                                        ui.label("• Se il muro nasconde un quadro, questo appare per sempre con valore e numero giocatore.");
+                                        ui.label("• I muri già visitati mostrano una barra ciano in alto e non possono essere riscelti.");
+                                        ui.label("• Vince chi accumula più monete quando non restano più quadri disponibili.");
                                         ui.add_space(6.0);
                                         if ui.button("Chiudi [Esc]").clicked() {
                                             show_help_window = false;
@@ -5145,6 +5637,7 @@ fn main() {
                 elwt.set_control_flow(ControlFlow::WaitUntil(next_frame_deadline));
             }
             _ => {}
+        }
         })
         .expect("Errore durante l'esecuzione dell'event loop");
 }

@@ -111,6 +111,24 @@ pub struct WallPainting {
     pub face_mask: u8,
 }
 
+/// Entità autonoma di un quadro appeso a un muro del labirinto
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MazePainting {
+    pub id: usize,
+    /// ID del muro (`HedgeWallBox::wall_id`) su cui è appeso il quadro
+    pub wall_id: usize,
+    /// Dati visivi del dipinto
+    pub painting: WallPainting,
+    /// Valore in monete (da 10 a 1000)
+    pub value: u32,
+    /// Se il quadro è stato scoperto ed è visibile sul muro
+    #[serde(default)]
+    pub revealed: bool,
+    /// Indice (0-based) del giocatore che possiede il quadro
+    #[serde(default)]
+    pub owner_player_idx: Option<usize>,
+}
+
 /// Tipo funzionale di un muro: solido normale, abbattibile oppure porta scorrevole
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Default)]
 pub enum WallKind {
@@ -283,6 +301,12 @@ pub struct HedgeMaze {
     /// Chiavi dorate posizionate nel labirinto
     #[serde(default)]
     pub keys: Vec<MazeKey>,
+    /// Quadri autonomi appesi ai muri del labirinto
+    #[serde(default)]
+    pub paintings: Vec<MazePainting>,
+    /// ID dei muri già visitati dai giocatori (per mostrare l'indicatore sul bordo superiore)
+    #[serde(default)]
+    pub visited_walls: Vec<usize>,
     /// Numero di chiavi attualmente possedute dal giocatore
     #[serde(default)]
     pub keys_collected: usize,
@@ -342,6 +366,8 @@ impl Default for HedgeMaze {
             walls: Vec::new(),
             closed_rooms: Vec::new(),
             keys: Vec::new(),
+            paintings: Vec::new(),
+            visited_walls: Vec::new(),
             keys_collected: 0,
             bar_color_hex: default_bar_color_hex(),
             carpet_color_hex: default_carpet_color_hex(),
@@ -877,6 +903,8 @@ impl HedgeMaze {
         self.h_walls = h_walls.clone();
         self.v_walls = v_walls.clone();
         self.walls.clear();
+        self.paintings.clear();
+        self.visited_walls.clear();
 
         // Helper locali per generare altezze, materiali e dipinti geometrici casuali
         // ma coerenti (non tutti uguali, ma neanche tutti necessariamente diversi!)
@@ -967,7 +995,7 @@ impl HedgeMaze {
                         height,
                         wall_id: next_wall_id,
                         material,
-                        painting,
+                        painting: None,
                         kind: h_special[r][c].unwrap_or(WallKind::Solid),
                         grid_edge: Some((true, r, c)),
                     });
@@ -1016,7 +1044,7 @@ impl HedgeMaze {
                         height,
                         wall_id: next_wall_id,
                         material,
-                        painting,
+                        painting: None,
                         kind: v_special[r][c].unwrap_or(WallKind::Solid),
                         grid_edge: Some((false, r, c)),
                     });
@@ -1078,6 +1106,73 @@ impl HedgeMaze {
                         grid_edge: None,
                     });
                 }
+            }
+        }
+
+        // 8. Genera i quadri autonomi su un numero casuale di muri tra 1/10 e 1/4 del totale
+        let mut eligible_walls: Vec<usize> = self
+            .walls
+            .iter()
+            .enumerate()
+            .filter_map(|(idx, w)| {
+                let len = (w.max_x - w.min_x).max(w.max_z - w.min_z);
+                if w.wall_id > 0 && w.kind == WallKind::Solid && len >= 1.8 && w.height >= 1.75 {
+                    Some(idx)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        if !eligible_walls.is_empty() {
+            let min_p = (self.walls.len() / 10).max(1);
+            let max_p = (self.walls.len() / 4).max(min_p);
+            let target_count = (min_p + rng.next_usize(max_p - min_p + 1)).min(eligible_walls.len());
+            for i in (1..eligible_walls.len()).rev() {
+                let j = rng.next_usize(i + 1);
+                eligible_walls.swap(i, j);
+            }
+            let bg_palettes: [[f32; 4]; 5] = [
+                [0.95, 0.92, 0.84, 1.0], // Avorio caldo
+                [0.14, 0.16, 0.22, 1.0], // Blu notte
+                [0.92, 0.88, 0.78, 1.0], // Pergamena
+                [0.18, 0.20, 0.19, 1.0], // Antracite
+                [0.88, 0.93, 0.95, 1.0], // Azzurro ghiaccio
+            ];
+            let fg_palettes: [[f32; 4]; 6] = [
+                [0.88, 0.22, 0.18, 1.0], // Rosso vermiglio
+                [0.18, 0.52, 0.86, 1.0], // Blu cobalto
+                [0.94, 0.68, 0.12, 1.0], // Giallo ocra/oro
+                [0.18, 0.68, 0.42, 1.0], // Verde smeraldo
+                [0.72, 0.26, 0.76, 1.0], // Viola
+                [0.95, 0.42, 0.16, 1.0], // Arancione
+            ];
+            for &w_idx in eligible_walls.iter().take(target_count) {
+                let bg_idx = rng.next_usize(bg_palettes.len());
+                let fg_idx = rng.next_usize(fg_palettes.len());
+                let acc_idx = (fg_idx + 1 + rng.next_usize(fg_palettes.len() - 1)) % fg_palettes.len();
+                let face_mask = match rng.next_usize(3) {
+                    0 => 0b01,
+                    1 => 0b10,
+                    _ => 0b11,
+                };
+                let paint = WallPainting {
+                    shape: GeometricShape::from_index(rng.next_usize(6)),
+                    bg_color: bg_palettes[bg_idx],
+                    fg_color: fg_palettes[fg_idx],
+                    accent_color: fg_palettes[acc_idx],
+                    face_mask,
+                };
+                let value = (1 + rng.next_usize(100)) as u32 * 10;
+                let wall_id = self.walls[w_idx].wall_id;
+                self.walls[w_idx].painting = Some(paint);
+                self.paintings.push(MazePainting {
+                    id: self.paintings.len() + 1,
+                    wall_id,
+                    painting: paint,
+                    value,
+                    revealed: false,
+                    owner_player_idx: None,
+                });
             }
         }
     }
@@ -1171,6 +1266,30 @@ impl HedgeMaze {
         Some(yaw)
     }
 
+    /// Restituisce true se `pos` è all'interno del perimetro del labirinto (con margine `margin`)
+    pub fn is_point_inside_bounds(&self, pos: (f64, f64), margin: f64) -> bool {
+        if !self.enabled {
+            return true;
+        }
+        let min_x = self.origin_sw_pos.0 + margin;
+        let max_x = self.origin_sw_pos.0 + self.actual_width_ew_m - margin;
+        let min_z = self.origin_sw_pos.1 + margin;
+        let max_z = self.origin_sw_pos.1 + self.actual_length_ns_m - margin;
+        pos.0 >= min_x && pos.0 <= max_x && pos.1 >= min_z && pos.1 <= max_z
+    }
+
+    /// Mantiene `pos` sempre all'interno del perimetro del labirinto (con margine `margin`)
+    pub fn clamp_pos_inside(&self, pos: (f64, f64), margin: f64) -> (f64, f64) {
+        if !self.enabled {
+            return pos;
+        }
+        let min_x = self.origin_sw_pos.0 + margin;
+        let max_x = (self.origin_sw_pos.0 + self.actual_width_ew_m - margin).max(min_x);
+        let min_z = self.origin_sw_pos.1 + margin;
+        let max_z = (self.origin_sw_pos.1 + self.actual_length_ns_m - margin).max(min_z);
+        (pos.0.clamp(min_x, max_x), pos.1.clamp(min_z, max_z))
+    }
+
     /// Restituisce un punto calpestabile davanti al muro `wall_id` (`prefer_outer`: esterno vs interno rispetto al centro del labirinto)
     pub fn wall_target_point(&self, wall_id: usize, prefer_outer: bool) -> Option<(f64, f64)> {
         if wall_id == 0 {
@@ -1197,12 +1316,16 @@ impl HedgeMaze {
             (p_b, p_a)
         };
         let rad = FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04;
-        if !self.check_collision(first.0, first.1, rad) {
+        let first_in = self.is_point_inside_bounds(first, 0.35);
+        let second_in = self.is_point_inside_bounds(second, 0.35);
+        if first_in && !self.check_collision(first.0, first.1, rad) {
             Some(first)
-        } else if !self.check_collision(second.0, second.1, rad) {
+        } else if second_in && !self.check_collision(second.0, second.1, rad) {
+            Some(second)
+        } else if second_in {
             Some(second)
         } else {
-            Some(first)
+            Some(self.clamp_pos_inside(first, 0.55))
         }
     }
 
@@ -2562,10 +2685,49 @@ impl HedgeMaze {
                     ]
                 };
 
+                let is_visited_wall = w.wall_id > 0 && self.visited_walls.contains(&w.wall_id);
+                let visited_bar_col = if self.paintings.iter().any(|p| p.wall_id == w.wall_id) {
+                    [0.06, 0.38, 0.68, 1.0] // Azzurro più scuro se il muro ha un quadro
+                } else {
+                    [0.15, 0.85, 0.95, 1.0] // Azzurro chiaro se il muro è vuoto
+                };
+                if is_visited_wall {
+                    // Barra ciano anche sulla faccia superiore del muro (visibile dall'alto)
+                    let top_y = y1 + 0.012;
+                    let col = visited_bar_col;
+                    let n = [0.0, 1.0, 0.0];
+                    let base = out_solids.len();
+                    let _ = base;
+                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z0 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z1 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z1 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z0 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z1 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z0 as f32], world_normal: n, color: col });
+                }
                 for &(f_orig, f_right, f_norm, bit_flag) in &faces {
-                    // Dipinto geometrico al centro della faccia (se presente e abbastanza spazioso)
-                    if let Some(paint) = w.painting {
-                        if (paint.face_mask & bit_flag) != 0 && face_len >= 1.5 && y1 >= 1.65 {
+                    // Indicatore sul bordo superiore se il muro è già stato visitato
+                    if is_visited_wall && face_len >= 0.6 {
+                        push_face_quad(
+                            out_solids,
+                            f_orig,
+                            f_right,
+                            f_norm,
+                            0.04,
+                            (y1 - 0.055).max(0.05),
+                            face_len - 0.04,
+                            y1 + 0.01,
+                            visited_bar_col,
+                        );
+                    }
+                    // Dipinto geometrico al centro della faccia: visibile solo se scoperto (`revealed == true`)
+                    let painting_entry = self
+                        .paintings
+                        .iter()
+                        .find(|p| p.wall_id == w.wall_id)
+                        .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx));
+                    if let Some((paint, paint_value, revealed, owner_idx)) = painting_entry {
+                        if revealed && (paint.face_mask & bit_flag) != 0 && face_len >= 1.5 && y1 >= 1.65 {
                             let p_cu = face_len * 0.5;
                             let p_cv = (y1 * 0.45).clamp(0.75, 1.45);
                             let p_half_w = ((face_len - 0.6) * 0.35).clamp(0.42, 0.75);
@@ -2645,6 +2807,86 @@ impl HedgeMaze {
                                     push_face_ngon(out_solids, mid_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.66, 18, 0.0, paint.bg_color);
                                     push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.36, 16, 0.0, paint.accent_color);
                                 }
+                            }
+
+                            // Valore in monete (in basso a destra) e numero giocatore (in basso a sinistra)
+                            let lum = 0.2126 * paint.bg_color[0]
+                                + 0.7152 * paint.bg_color[1]
+                                + 0.0722 * paint.bg_color[2];
+                            let txt_col = if lum > 0.5 {
+                                [0.08, 0.08, 0.10, 1.0]
+                            } else {
+                                [0.96, 0.94, 0.86, 1.0]
+                            };
+                            let txt_orig = [
+                                f_orig[0] + f_norm[0] * 0.028,
+                                f_orig[1],
+                                f_orig[2] + f_norm[2] * 0.028,
+                            ];
+                            let digit_h = 0.085_f32;
+                            let digit_w = 0.048_f32;
+                            let stroke = 0.013_f32;
+                            let gap = 0.018_f32;
+                            let base_y = (p_cv - p_half_h) + 0.035;
+
+                            let draw_digits = |out: &mut Vec<SolidVertex>, s: &str, mut cur_x: f32, right_align: bool| {
+                                let chars: Vec<char> = if right_align {
+                                    s.chars().rev().collect()
+                                } else {
+                                    s.chars().collect()
+                                };
+                                for ch in chars {
+                                    if right_align {
+                                        cur_x -= digit_w;
+                                    }
+                                    if let Some(d) = ch.to_digit(10) {
+                                        let segs: u8 = match d {
+                                            0 => 0b0111111,
+                                            1 => 0b0000110,
+                                            2 => 0b1011011,
+                                            3 => 0b1001111,
+                                            4 => 0b1100110,
+                                            5 => 0b1101101,
+                                            6 => 0b1111101,
+                                            7 => 0b0000111,
+                                            8 => 0b1111111,
+                                            9 => 0b1101111,
+                                            _ => 0,
+                                        };
+                                        let half_h = digit_h * 0.5;
+                                        if (segs & 0b0000001) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + digit_h - stroke, cur_x + digit_w, base_y + digit_h, txt_col);
+                                        }
+                                        if (segs & 0b0000010) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x + digit_w - stroke, base_y + half_h, cur_x + digit_w, base_y + digit_h, txt_col);
+                                        }
+                                        if (segs & 0b0000100) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x + digit_w - stroke, base_y, cur_x + digit_w, base_y + half_h, txt_col);
+                                        }
+                                        if (segs & 0b0001000) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y, cur_x + digit_w, base_y + stroke, txt_col);
+                                        }
+                                        if (segs & 0b0010000) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y, cur_x + stroke, base_y + half_h, txt_col);
+                                        }
+                                        if (segs & 0b0100000) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + half_h, cur_x + stroke, base_y + digit_h, txt_col);
+                                        }
+                                        if (segs & 0b1000000) != 0 {
+                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + half_h - stroke * 0.5, cur_x + digit_w, base_y + half_h + stroke * 0.5, txt_col);
+                                        }
+                                    }
+                                    if right_align {
+                                        cur_x -= gap;
+                                    } else {
+                                        cur_x += digit_w + gap;
+                                    }
+                                }
+                            };
+
+                            draw_digits(out_solids, &paint_value.to_string(), (p_cu + p_half_w) - 0.035, true);
+                            if let Some(p_idx) = owner_idx {
+                                draw_digits(out_solids, &(p_idx + 1).to_string(), (p_cu - p_half_w) + 0.035, false);
                             }
                         }
                     }
