@@ -114,6 +114,16 @@ pub struct FloatingWinRect {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct CameraViewState {
+    pub cam_yaw: f32,
+    pub cam_pitch: f32,
+    pub cam_dist: f32,
+    pub cam_pan_offset: [f32; 3],
+    pub cam_centered_on_maze: bool,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(default)]
 pub struct AppState {
     pub main_window_pos: Option<[i32; 2]>,
     pub main_window_size: [f32; 2],
@@ -148,6 +158,8 @@ pub struct AppState {
     pub show_direction_arrow: bool,
     #[serde(default)]
     pub show_player_beacon: bool,
+    #[serde(default)]
+    pub player_views: Vec<CameraViewState>,
     /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
     #[serde(default)]
     pub show_bounding_boxes: bool,
@@ -276,6 +288,7 @@ impl AppState {
             show_pebbles: true,
             show_direction_arrow: true,
             show_player_beacon: false,
+            player_views: Vec::new(),
             show_bounding_boxes: false,
             show_collision_circles: false,
             characters: vec![
@@ -451,6 +464,38 @@ impl AppState {
             maze_cz - ref_pos.1 as f32,
         ];
     }
+    pub fn current_camera_view(&self) -> CameraViewState {
+        CameraViewState {
+            cam_yaw: self.cam_yaw,
+            cam_pitch: self.cam_pitch,
+            cam_dist: self.cam_dist,
+            cam_pan_offset: self.cam_pan_offset,
+            cam_centered_on_maze: self.cam_centered_on_maze,
+        }
+    }
+
+    pub fn apply_camera_view(&mut self, view: &CameraViewState) {
+        self.cam_yaw = view.cam_yaw;
+        self.cam_pitch = view.cam_pitch;
+        self.cam_dist = view.cam_dist;
+        self.cam_pan_offset = view.cam_pan_offset;
+        self.cam_centered_on_maze = view.cam_centered_on_maze;
+    }
+
+    pub fn switch_player_view(&mut self, old_idx: usize, new_idx: usize) {
+        if old_idx == new_idx {
+            return;
+        }
+        let cur = self.current_camera_view();
+        let needed = old_idx.max(new_idx) + 1;
+        while self.player_views.len() < needed {
+            self.player_views.push(cur.clone());
+        }
+        self.player_views[old_idx] = cur;
+        let target_view = self.player_views[new_idx].clone();
+        self.apply_camera_view(&target_view);
+    }
+
     pub fn set_top_down_maze_view(&mut self, vp_w: u32, vp_h: u32) {
         self.cam_centered_on_maze = true;
         self.cam_pitch = std::f32::consts::FRAC_PI_2;
@@ -2997,6 +3042,10 @@ fn main() {
     let mut arrow_right_held = false;
     let mut show_help_window = false;
     let mut confirm_new_maze_modal = false;
+    let mut prev_active_player_idx = match app_state.active_target {
+        ControlTarget::Character(idx) => idx,
+        ControlTarget::All => app_state.current_turn_player_idx,
+    };
     let mut show_exit_confirm = false;
     let mut exit_action: Option<bool> = None;
     let mut overlap_check_timer = 0.0_f32;
@@ -5455,6 +5504,18 @@ fn main() {
                                             }
                                         });
                                     });
+                            }
+
+                            let cur_active_player_idx = match app_state.active_target {
+                                ControlTarget::Character(idx) => idx,
+                                ControlTarget::All => app_state.current_turn_player_idx,
+                            };
+                            if cur_active_player_idx != prev_active_player_idx {
+                                app_state.switch_player_view(
+                                    prev_active_player_idx,
+                                    cur_active_player_idx,
+                                );
+                                prev_active_player_idx = cur_active_player_idx;
                             }
 
                             if show_help_window {
