@@ -257,9 +257,14 @@ impl Default for AppState {
         if IN_DEFAULT.with(|f| f.replace(true)) {
             return Self::hardcoded_default();
         }
-        let res = serde_json::from_str::<AppState>(include_str!("default_app_state.json"))
+        let mut res = serde_json::from_str::<AppState>(include_str!("default_app_state.json"))
             .unwrap_or_else(|_| Self::hardcoded_default());
         IN_DEFAULT.with(|f| f.set(false));
+        res.maze.requested_width_ew_m = 100.0;
+        res.maze.requested_length_ns_m = 100.0;
+        res.maze
+            .generate(res.maze.start_anchor_pos, res.maze.seed);
+        res.set_top_down_maze_view(1210, 1098);
         res
     }
 }

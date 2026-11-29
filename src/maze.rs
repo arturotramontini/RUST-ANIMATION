@@ -13,7 +13,7 @@ pub const FIXED_CHARACTER_COLLISION_RADIUS_M: f64 = 0.16;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum WallMaterial {
     #[default]
-    Hedge,     // Siepe verde classica
+    Hedge, // Siepe verde classica
     Brick,     // Mattoni terracotta
     Stone,     // Pietra grigia
     Wood,      // Legno caldo
@@ -347,8 +347,8 @@ impl Default for HedgeMaze {
             show_wall_outlines: true,
             show_exit_hint: false,
             show_direction_exit_aid: true,
-            requested_width_ew_m: 60.0,
-            requested_length_ns_m: 60.0,
+            requested_width_ew_m: 100.0,
+            requested_length_ns_m: 100.0,
             cols: 3,
             rows: 3,
             actual_width_ew_m: 9.5,
@@ -729,15 +729,9 @@ impl HedgeMaze {
                     e.cell_r >= r0 && e.cell_r < r0 + rh && e.cell_c >= c0 && e.cell_c < c0 + rw
                 });
                 let overlaps_existing = self.closed_rooms.iter().any(|rm| {
-                    r0 < rm.r0 + rm.rh
-                        && r0 + rh > rm.r0
-                        && c0 < rm.c0 + rm.rw
-                        && c0 + rw > rm.c0
+                    r0 < rm.r0 + rm.rh && r0 + rh > rm.r0 && c0 < rm.c0 + rm.rw && c0 + rw > rm.c0
                 });
-                if contains_start
-                    || contains_exit
-                    || overlaps_existing
-                    || rng.next_usize(100) >= 55
+                if contains_start || contains_exit || overlaps_existing || rng.next_usize(100) >= 55
                 {
                     continue;
                 }
@@ -936,9 +930,10 @@ impl HedgeMaze {
         let mut next_wall_id = 1usize;
 
         let pick_height_and_material =
-            |_rng: &mut Rng64, _prev_h: &mut f32, _prev_m: &mut WallMaterial| -> (f32, WallMaterial) {
-                (2.45_f32, WallMaterial::Hedge)
-            };
+            |_rng: &mut Rng64,
+             _prev_h: &mut f32,
+             _prev_m: &mut WallMaterial|
+             -> (f32, WallMaterial) { (2.45_f32, WallMaterial::Hedge) };
 
         let maybe_painting =
             |rng: &mut Rng64, length_m: f64, height_m: f32| -> Option<WallPainting> {
@@ -962,7 +957,8 @@ impl HedgeMaze {
                 ];
                 let bg_idx = rng.next_usize(bg_palettes.len());
                 let fg_idx = rng.next_usize(fg_palettes.len());
-                let acc_idx = (fg_idx + 1 + rng.next_usize(fg_palettes.len() - 1)) % fg_palettes.len();
+                let acc_idx =
+                    (fg_idx + 1 + rng.next_usize(fg_palettes.len() - 1)) % fg_palettes.len();
                 let face_mask = match rng.next_usize(3) {
                     0 => 0b01,
                     1 => 0b10,
@@ -1149,7 +1145,8 @@ impl HedgeMaze {
         if !eligible_walls.is_empty() {
             let min_p = (self.walls.len() / 10).max(1);
             let max_p = (self.walls.len() / 4).max(min_p);
-            let target_count = (min_p + rng.next_usize(max_p - min_p + 1)).min(eligible_walls.len());
+            let target_count =
+                (min_p + rng.next_usize(max_p - min_p + 1)).min(eligible_walls.len());
             for i in (1..eligible_walls.len()).rev() {
                 let j = rng.next_usize(i + 1);
                 eligible_walls.swap(i, j);
@@ -1172,7 +1169,8 @@ impl HedgeMaze {
             for &w_idx in eligible_walls.iter().take(target_count) {
                 let bg_idx = rng.next_usize(bg_palettes.len());
                 let fg_idx = rng.next_usize(fg_palettes.len());
-                let acc_idx = (fg_idx + 1 + rng.next_usize(fg_palettes.len() - 1)) % fg_palettes.len();
+                let acc_idx =
+                    (fg_idx + 1 + rng.next_usize(fg_palettes.len() - 1)) % fg_palettes.len();
                 let face_mask = match rng.next_usize(3) {
                     0 => 0b01,
                     1 => 0b10,
@@ -1280,7 +1278,11 @@ impl HedgeMaze {
         }
         let (_, is_ew, cx, cz) = best?;
         let yaw = if is_ew {
-            if pos.1 < cz { 0.0 } else { std::f32::consts::PI }
+            if pos.1 < cz {
+                0.0
+            } else {
+                std::f32::consts::PI
+            }
         } else if pos.0 < cx {
             std::f32::consts::FRAC_PI_2
         } else {
@@ -1332,7 +1334,11 @@ impl HedgeMaze {
         let d_a = (p_a.0 - maze_cx).powi(2) + (p_a.1 - maze_cz).powi(2);
         let d_b = (p_b.0 - maze_cx).powi(2) + (p_b.1 - maze_cz).powi(2);
         let (first, second) = if prefer_outer {
-            if d_a >= d_b { (p_a, p_b) } else { (p_b, p_a) }
+            if d_a >= d_b {
+                (p_a, p_b)
+            } else {
+                (p_b, p_a)
+            }
         } else if d_a <= d_b {
             (p_a, p_b)
         } else {
@@ -1409,7 +1415,8 @@ impl HedgeMaze {
                 self.v_walls[er][ec] = false;
             }
         }
-        self.wall_undo_stack.push(WallUndoOp::Demolished(undone_boxes));
+        self.wall_undo_stack
+            .push(WallUndoOp::Demolished(undone_boxes));
         if self.wall_undo_stack.len() > 4 {
             self.wall_undo_stack.remove(0);
         }
@@ -1456,8 +1463,18 @@ impl HedgeMaze {
                     && w.min_z < max_z - 0.02
                     && w.max_z > min_z + 0.02
             });
-            let min_x = corner_l_x + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
-            let max_x = corner_r_x + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
+            let min_x = corner_l_x
+                + if has_left_corner {
+                    WALL_THICKNESS_M
+                } else {
+                    0.0
+                };
+            let max_x = corner_r_x
+                + if has_right_corner {
+                    0.0
+                } else {
+                    WALL_THICKNESS_M
+                };
             let wall_id = self.walls.iter().map(|w| w.wall_id).max().unwrap_or(0) + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
@@ -1500,8 +1517,18 @@ impl HedgeMaze {
                     && w.min_x < max_x - 0.02
                     && w.max_x > min_x + 0.02
             });
-            let mut min_z = corner_b_z + if has_bot_corner { WALL_THICKNESS_M } else { 0.0 };
-            let mut max_z = corner_t_z + if has_top_corner { 0.0 } else { WALL_THICKNESS_M };
+            let mut min_z = corner_b_z
+                + if has_bot_corner {
+                    WALL_THICKNESS_M
+                } else {
+                    0.0
+                };
+            let mut max_z = corner_t_z
+                + if has_top_corner {
+                    0.0
+                } else {
+                    WALL_THICKNESS_M
+                };
             if (max_z - min_z) < 2.0 {
                 let cz = (min_z + max_z) * 0.5;
                 min_z = cz - 1.0;
@@ -1711,10 +1738,14 @@ impl HedgeMaze {
 
     /// Centro nel mondo `(X, Z)` della cella `(r, c)`
     pub fn cell_center_world(&self, r: usize, c: usize) -> (f64, f64) {
-        let cx =
-            self.origin_sw_pos.0 + WALL_THICKNESS_M + (c as f64) * CELL_PITCH_M + CORRIDOR_WIDTH_M * 0.5;
-        let cz =
-            self.origin_sw_pos.1 + WALL_THICKNESS_M + (r as f64) * CELL_PITCH_M + CORRIDOR_WIDTH_M * 0.5;
+        let cx = self.origin_sw_pos.0
+            + WALL_THICKNESS_M
+            + (c as f64) * CELL_PITCH_M
+            + CORRIDOR_WIDTH_M * 0.5;
+        let cz = self.origin_sw_pos.1
+            + WALL_THICKNESS_M
+            + (r as f64) * CELL_PITCH_M
+            + CORRIDOR_WIDTH_M * 0.5;
         (cx, cz)
     }
 
@@ -2022,7 +2053,10 @@ impl HedgeMaze {
 
         let (sin_y, cos_y) = (heading_yaw as f64).sin_cos();
 
-        if let Some(ex) = exits.iter().find(|e| e.cell_r == cur_r && e.cell_c == cur_c) {
+        if let Some(ex) = exits
+            .iter()
+            .find(|e| e.cell_r == cur_r && e.cell_c == cur_c)
+        {
             let (out_dx, out_dz) = match ex.side {
                 'N' => (0.0, 1.0),
                 'S' => (0.0, -1.0),
@@ -2055,13 +2089,7 @@ impl HedgeMaze {
                 1.0,
                 cur_r + 1 < self.rows && !self.h_walls[cur_r + 1][cur_c],
             ),
-            (
-                -1,
-                0,
-                0.0,
-                -1.0,
-                cur_r > 0 && !self.h_walls[cur_r][cur_c],
-            ),
+            (-1, 0, 0.0, -1.0, cur_r > 0 && !self.h_walls[cur_r][cur_c]),
             (
                 0,
                 1,
@@ -2069,13 +2097,7 @@ impl HedgeMaze {
                 0.0,
                 cur_c + 1 < self.cols && !self.v_walls[cur_r][cur_c + 1],
             ),
-            (
-                0,
-                -1,
-                -1.0,
-                0.0,
-                cur_c > 0 && !self.v_walls[cur_r][cur_c],
-            ),
+            (0, -1, -1.0, 0.0, cur_c > 0 && !self.v_walls[cur_r][cur_c]),
         ];
 
         let mut best_forward_steps: Option<usize> = None;
@@ -2325,8 +2347,18 @@ impl HedgeMaze {
             for i in 0..sides {
                 let a0 = rot_rad + (i as f32) * std::f32::consts::TAU / (sides as f32);
                 let a1 = rot_rad + ((i + 1) as f32) * std::f32::consts::TAU / (sides as f32);
-                let p0 = face_pt(origin, right, cu + radius * a0.cos(), cv + radius * a0.sin());
-                let p1 = face_pt(origin, right, cu + radius * a1.cos(), cv + radius * a1.sin());
+                let p0 = face_pt(
+                    origin,
+                    right,
+                    cu + radius * a0.cos(),
+                    cv + radius * a0.sin(),
+                );
+                let p1 = face_pt(
+                    origin,
+                    right,
+                    cu + radius * a1.cos(),
+                    cv + radius * a1.sin(),
+                );
                 push_tri(solids, center, p0, p1, normal, color);
             }
         };
@@ -2346,8 +2378,8 @@ impl HedgeMaze {
             let digit_h = 0.22_f32;
             let gap = 0.045_f32;
             let stroke = 0.026_f32;
-            let total_w = (digits.len() as f32) * digit_w
-                + ((digits.len().saturating_sub(1)) as f32) * gap;
+            let total_w =
+                (digits.len() as f32) * digit_w + ((digits.len().saturating_sub(1)) as f32) * gap;
 
             // Targhetta scura di sfondo per garantire massima leggibilità su qualsiasi materiale
             let pad_x = 0.065_f32;
@@ -2396,25 +2428,95 @@ impl HedgeMaze {
                 let y_top = cv + digit_h * 0.5;
 
                 if mask & (1 << 0) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_left, y_top - stroke, x_right, y_top, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_left,
+                        y_top - stroke,
+                        x_right,
+                        y_top,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 1) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_right - stroke, y_mid - stroke * 0.5, x_right, y_top, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_right - stroke,
+                        y_mid - stroke * 0.5,
+                        x_right,
+                        y_top,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 2) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_right - stroke, y_bot, x_right, y_mid + stroke * 0.5, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_right - stroke,
+                        y_bot,
+                        x_right,
+                        y_mid + stroke * 0.5,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 3) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_left, y_bot, x_right, y_bot + stroke, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_left,
+                        y_bot,
+                        x_right,
+                        y_bot + stroke,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 4) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_left, y_bot, x_left + stroke, y_mid + stroke * 0.5, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_left,
+                        y_bot,
+                        x_left + stroke,
+                        y_mid + stroke * 0.5,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 5) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_left, y_mid - stroke * 0.5, x_left + stroke, y_top, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_left,
+                        y_mid - stroke * 0.5,
+                        x_left + stroke,
+                        y_top,
+                        digit_col,
+                    );
                 }
                 if mask & (1 << 6) != 0 {
-                    push_face_quad(solids, fg_origin, right, normal, x_left, y_mid - stroke * 0.5, x_right, y_mid + stroke * 0.5, digit_col);
+                    push_face_quad(
+                        solids,
+                        fg_origin,
+                        right,
+                        normal,
+                        x_left,
+                        y_mid - stroke * 0.5,
+                        x_right,
+                        y_mid + stroke * 0.5,
+                        digit_col,
+                    );
                 }
             }
         };
@@ -2675,11 +2777,51 @@ impl HedgeMaze {
                 } else {
                     Self::parse_hex_rgba(&self.bar_color_hex, [0.16, 0.48, 0.96, 1.0])
                 };
-                push_quad(out_solids, [bx0, by1, bz1], [bx1, by1, bz1], [bx1, by1, bz0], [bx0, by1, bz0], [0.0, 1.0, 0.0], bar_col);
-                push_quad(out_solids, [bx0, by0, bz1], [bx1, by0, bz1], [bx1, by1, bz1], [bx0, by1, bz1], [0.0, 0.0, 1.0], bar_col);
-                push_quad(out_solids, [bx1, by0, bz0], [bx0, by0, bz0], [bx0, by1, bz0], [bx1, by1, bz0], [0.0, 0.0, -1.0], bar_col);
-                push_quad(out_solids, [bx1, by0, bz1], [bx1, by0, bz0], [bx1, by1, bz0], [bx1, by1, bz1], [1.0, 0.0, 0.0], bar_col);
-                push_quad(out_solids, [bx0, by0, bz0], [bx0, by0, bz1], [bx0, by1, bz1], [bx0, by1, bz0], [-1.0, 0.0, 0.0], bar_col);
+                push_quad(
+                    out_solids,
+                    [bx0, by1, bz1],
+                    [bx1, by1, bz1],
+                    [bx1, by1, bz0],
+                    [bx0, by1, bz0],
+                    [0.0, 1.0, 0.0],
+                    bar_col,
+                );
+                push_quad(
+                    out_solids,
+                    [bx0, by0, bz1],
+                    [bx1, by0, bz1],
+                    [bx1, by1, bz1],
+                    [bx0, by1, bz1],
+                    [0.0, 0.0, 1.0],
+                    bar_col,
+                );
+                push_quad(
+                    out_solids,
+                    [bx1, by0, bz0],
+                    [bx0, by0, bz0],
+                    [bx0, by1, bz0],
+                    [bx1, by1, bz0],
+                    [0.0, 0.0, -1.0],
+                    bar_col,
+                );
+                push_quad(
+                    out_solids,
+                    [bx1, by0, bz1],
+                    [bx1, by0, bz0],
+                    [bx1, by1, bz0],
+                    [bx1, by1, bz1],
+                    [1.0, 0.0, 0.0],
+                    bar_col,
+                );
+                push_quad(
+                    out_solids,
+                    [bx0, by0, bz0],
+                    [bx0, by0, bz1],
+                    [bx0, by1, bz1],
+                    [bx0, by1, bz0],
+                    [-1.0, 0.0, 0.0],
+                    bar_col,
+                );
             }
 
             // Dettagli visivi ravvicinati (numerazione muro + eventuali dipinti geometrici + simboli porte/muri abbattibili)
@@ -2699,12 +2841,27 @@ impl HedgeMaze {
                 let faces: [([f32; 3], [f32; 3], [f32; 3], u8); 2] = if is_horizontal {
                     [
                         ([x0, y0, z1 + 0.028], [1.0, 0.0, 0.0], [0.0, 0.0, 1.0], 0b01),
-                        ([x1, y0, z0 - 0.028], [-1.0, 0.0, 0.0], [0.0, 0.0, -1.0], 0b10),
+                        (
+                            [x1, y0, z0 - 0.028],
+                            [-1.0, 0.0, 0.0],
+                            [0.0, 0.0, -1.0],
+                            0b10,
+                        ),
                     ]
                 } else {
                     [
-                        ([x1 + 0.028, y0, z1], [0.0, 0.0, -1.0], [1.0, 0.0, 0.0], 0b01),
-                        ([x0 - 0.028, y0, z0], [0.0, 0.0, 1.0], [-1.0, 0.0, 0.0], 0b10),
+                        (
+                            [x1 + 0.028, y0, z1],
+                            [0.0, 0.0, -1.0],
+                            [1.0, 0.0, 0.0],
+                            0b01,
+                        ),
+                        (
+                            [x0 - 0.028, y0, z0],
+                            [0.0, 0.0, 1.0],
+                            [-1.0, 0.0, 0.0],
+                            0b10,
+                        ),
                     ]
                 };
 
@@ -2721,12 +2878,36 @@ impl HedgeMaze {
                     let n = [0.0, 1.0, 0.0];
                     let base = out_solids.len();
                     let _ = base;
-                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z0 as f32], world_normal: n, color: col });
-                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z1 as f32], world_normal: n, color: col });
-                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z1 as f32], world_normal: n, color: col });
-                    out_solids.push(SolidVertex { world_pos: [x0 as f32, top_y, z0 as f32], world_normal: n, color: col });
-                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z1 as f32], world_normal: n, color: col });
-                    out_solids.push(SolidVertex { world_pos: [x1 as f32, top_y, z0 as f32], world_normal: n, color: col });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x0 as f32, top_y, z0 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x0 as f32, top_y, z1 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x1 as f32, top_y, z1 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x0 as f32, top_y, z0 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x1 as f32, top_y, z1 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
+                    out_solids.push(SolidVertex {
+                        world_pos: [x1 as f32, top_y, z0 as f32],
+                        world_normal: n,
+                        color: col,
+                    });
                 }
                 for &(f_orig, f_right, f_norm, _bit_flag) in &faces {
                     // Indicatore sul bordo superiore se il muro è già stato visitato
@@ -2800,35 +2981,189 @@ impl HedgeMaze {
                             let r_fig = p_half_w.min(p_half_h) * 0.72;
                             match paint.shape {
                                 GeometricShape::Circle => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 20, 0.0, paint.fg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.45, 16, 0.0, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        20,
+                                        0.0,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.45,
+                                        16,
+                                        0.0,
+                                        paint.accent_color,
+                                    );
                                 }
                                 GeometricShape::Triangle => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv - r_fig * 0.12, r_fig * 1.05, 3, std::f32::consts::FRAC_PI_2, paint.fg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv + r_fig * 0.05, r_fig * 0.48, 3, -std::f32::consts::FRAC_PI_2, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv - r_fig * 0.12,
+                                        r_fig * 1.05,
+                                        3,
+                                        std::f32::consts::FRAC_PI_2,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv + r_fig * 0.05,
+                                        r_fig * 0.48,
+                                        3,
+                                        -std::f32::consts::FRAC_PI_2,
+                                        paint.accent_color,
+                                    );
                                 }
                                 GeometricShape::Diamond => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 4, 0.0, paint.fg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.52, 4, std::f32::consts::FRAC_PI_4, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        4,
+                                        0.0,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.52,
+                                        4,
+                                        std::f32::consts::FRAC_PI_4,
+                                        paint.accent_color,
+                                    );
                                 }
                                 GeometricShape::Hexagon => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 6, 0.0, paint.fg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.48, 6, std::f32::consts::FRAC_PI_6, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        6,
+                                        0.0,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.48,
+                                        6,
+                                        std::f32::consts::FRAC_PI_6,
+                                        paint.accent_color,
+                                    );
                                 }
                                 GeometricShape::Star => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 3, std::f32::consts::FRAC_PI_2, paint.fg_color);
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 3, -std::f32::consts::FRAC_PI_2, paint.fg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.35, 12, 0.0, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        3,
+                                        std::f32::consts::FRAC_PI_2,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        3,
+                                        -std::f32::consts::FRAC_PI_2,
+                                        paint.fg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.35,
+                                        12,
+                                        0.0,
+                                        paint.accent_color,
+                                    );
                                 }
                                 GeometricShape::ConcentricRings => {
-                                    push_face_ngon(out_solids, fig_orig, f_right, f_norm, p_cu, p_cv, r_fig, 20, 0.0, paint.fg_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        fig_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig,
+                                        20,
+                                        0.0,
+                                        paint.fg_color,
+                                    );
                                     let mid_orig = [
                                         f_orig[0] + f_norm[0] * 0.020,
                                         f_orig[1],
                                         f_orig[2] + f_norm[2] * 0.020,
                                     ];
-                                    push_face_ngon(out_solids, mid_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.66, 18, 0.0, paint.bg_color);
-                                    push_face_ngon(out_solids, acc_orig, f_right, f_norm, p_cu, p_cv, r_fig * 0.36, 16, 0.0, paint.accent_color);
+                                    push_face_ngon(
+                                        out_solids,
+                                        mid_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.66,
+                                        18,
+                                        0.0,
+                                        paint.bg_color,
+                                    );
+                                    push_face_ngon(
+                                        out_solids,
+                                        acc_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu,
+                                        p_cv,
+                                        r_fig * 0.36,
+                                        16,
+                                        0.0,
+                                        paint.accent_color,
+                                    );
                                 }
                             }
 
@@ -2852,64 +3187,148 @@ impl HedgeMaze {
                             let gap = 0.018_f32;
                             let base_y = (p_cv - p_half_h) + 0.035;
 
-                            let draw_digits = |out: &mut Vec<SolidVertex>, s: &str, mut cur_x: f32, right_align: bool| {
-                                let chars: Vec<char> = if right_align {
-                                    s.chars().rev().collect()
-                                } else {
-                                    s.chars().collect()
-                                };
-                                for ch in chars {
-                                    if right_align {
-                                        cur_x -= digit_w;
-                                    }
-                                    if let Some(d) = ch.to_digit(10) {
-                                        let segs: u8 = match d {
-                                            0 => 0b0111111,
-                                            1 => 0b0000110,
-                                            2 => 0b1011011,
-                                            3 => 0b1001111,
-                                            4 => 0b1100110,
-                                            5 => 0b1101101,
-                                            6 => 0b1111101,
-                                            7 => 0b0000111,
-                                            8 => 0b1111111,
-                                            9 => 0b1101111,
-                                            _ => 0,
-                                        };
-                                        let half_h = digit_h * 0.5;
-                                        if (segs & 0b0000001) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + digit_h - stroke, cur_x + digit_w, base_y + digit_h, txt_col);
-                                        }
-                                        if (segs & 0b0000010) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x + digit_w - stroke, base_y + half_h, cur_x + digit_w, base_y + digit_h, txt_col);
-                                        }
-                                        if (segs & 0b0000100) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x + digit_w - stroke, base_y, cur_x + digit_w, base_y + half_h, txt_col);
-                                        }
-                                        if (segs & 0b0001000) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y, cur_x + digit_w, base_y + stroke, txt_col);
-                                        }
-                                        if (segs & 0b0010000) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y, cur_x + stroke, base_y + half_h, txt_col);
-                                        }
-                                        if (segs & 0b0100000) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + half_h, cur_x + stroke, base_y + digit_h, txt_col);
-                                        }
-                                        if (segs & 0b1000000) != 0 {
-                                            push_face_quad(out, txt_orig, f_right, f_norm, cur_x, base_y + half_h - stroke * 0.5, cur_x + digit_w, base_y + half_h + stroke * 0.5, txt_col);
-                                        }
-                                    }
-                                    if right_align {
-                                        cur_x -= gap;
+                            let draw_digits =
+                                |out: &mut Vec<SolidVertex>,
+                                 s: &str,
+                                 mut cur_x: f32,
+                                 right_align: bool| {
+                                    let chars: Vec<char> = if right_align {
+                                        s.chars().rev().collect()
                                     } else {
-                                        cur_x += digit_w + gap;
+                                        s.chars().collect()
+                                    };
+                                    for ch in chars {
+                                        if right_align {
+                                            cur_x -= digit_w;
+                                        }
+                                        if let Some(d) = ch.to_digit(10) {
+                                            let segs: u8 = match d {
+                                                0 => 0b0111111,
+                                                1 => 0b0000110,
+                                                2 => 0b1011011,
+                                                3 => 0b1001111,
+                                                4 => 0b1100110,
+                                                5 => 0b1101101,
+                                                6 => 0b1111101,
+                                                7 => 0b0000111,
+                                                8 => 0b1111111,
+                                                9 => 0b1101111,
+                                                _ => 0,
+                                            };
+                                            let half_h = digit_h * 0.5;
+                                            if (segs & 0b0000001) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x,
+                                                    base_y + digit_h - stroke,
+                                                    cur_x + digit_w,
+                                                    base_y + digit_h,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b0000010) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x + digit_w - stroke,
+                                                    base_y + half_h,
+                                                    cur_x + digit_w,
+                                                    base_y + digit_h,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b0000100) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x + digit_w - stroke,
+                                                    base_y,
+                                                    cur_x + digit_w,
+                                                    base_y + half_h,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b0001000) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x,
+                                                    base_y,
+                                                    cur_x + digit_w,
+                                                    base_y + stroke,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b0010000) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x,
+                                                    base_y,
+                                                    cur_x + stroke,
+                                                    base_y + half_h,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b0100000) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x,
+                                                    base_y + half_h,
+                                                    cur_x + stroke,
+                                                    base_y + digit_h,
+                                                    txt_col,
+                                                );
+                                            }
+                                            if (segs & 0b1000000) != 0 {
+                                                push_face_quad(
+                                                    out,
+                                                    txt_orig,
+                                                    f_right,
+                                                    f_norm,
+                                                    cur_x,
+                                                    base_y + half_h - stroke * 0.5,
+                                                    cur_x + digit_w,
+                                                    base_y + half_h + stroke * 0.5,
+                                                    txt_col,
+                                                );
+                                            }
+                                        }
+                                        if right_align {
+                                            cur_x -= gap;
+                                        } else {
+                                            cur_x += digit_w + gap;
+                                        }
                                     }
-                                }
-                            };
+                                };
 
-                            draw_digits(out_solids, &paint_value.to_string(), (p_cu + p_half_w) - 0.035, true);
+                            draw_digits(
+                                out_solids,
+                                &paint_value.to_string(),
+                                (p_cu + p_half_w) - 0.035,
+                                true,
+                            );
                             if let Some(p_idx) = owner_idx {
-                                draw_digits(out_solids, &(p_idx + 1).to_string(), (p_cu - p_half_w) + 0.035, false);
+                                draw_digits(
+                                    out_solids,
+                                    &(p_idx + 1).to_string(),
+                                    (p_cu - p_half_w) + 0.035,
+                                    false,
+                                );
                             }
                         }
                     }
@@ -2981,18 +3400,8 @@ impl HedgeMaze {
 
             if self.show_wall_outlines {
                 let edge_t = -0.00085;
-                let corners_top = [
-                    [x0, y1, z0],
-                    [x1, y1, z0],
-                    [x1, y1, z1],
-                    [x0, y1, z1],
-                ];
-                let corners_bot = [
-                    [x0, y0, z0],
-                    [x1, y0, z0],
-                    [x1, y0, z1],
-                    [x0, y0, z1],
-                ];
+                let corners_top = [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]];
+                let corners_bot = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]];
                 for i in 0..4 {
                     let next = (i + 1) % 4;
                     out_segments.push(GpuSegmentInstance {
@@ -3033,8 +3442,7 @@ impl HedgeMaze {
         //    Disegniamo una striscia 3D rossa brillante larga 24 cm a terra subito all'esterno del muro Nord
         //    più una linea cilindrica rossa lungo tutta la lunghezza Est-Ovest del muro Nord!
         let north_x0 = (self.origin_sw_pos.0 - ref_world_pos.0) as f32;
-        let north_x1 =
-            (self.origin_sw_pos.0 + self.actual_width_ew_m - ref_world_pos.0) as f32;
+        let north_x1 = (self.origin_sw_pos.0 + self.actual_width_ew_m - ref_world_pos.0) as f32;
         let north_wall_outer_z =
             (self.origin_sw_pos.1 + self.actual_length_ns_m - ref_world_pos.1) as f32;
         let strip_z0 = north_wall_outer_z + 0.08;
