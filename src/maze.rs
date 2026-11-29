@@ -112,6 +112,14 @@ pub struct WallPainting {
 }
 
 /// Entità autonoma di un quadro appeso a un muro del labirinto
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum PaintingKind {
+    #[default]
+    Normal,
+    Vortex,
+    Treasure,
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MazePainting {
     pub id: usize,
@@ -127,6 +135,8 @@ pub struct MazePainting {
     /// Indice (0-based) del giocatore che possiede il quadro
     #[serde(default)]
     pub owner_player_idx: Option<usize>,
+    #[serde(default)]
+    pub kind: PaintingKind,
 }
 
 /// Tipo funzionale di un muro: solido normale, abbattibile oppure porta scorrevole
@@ -1203,13 +1213,22 @@ impl HedgeMaze {
                 let value = (1 + rng.next_usize(100)) as u32 * 10;
                 let wall_id = self.walls[w_idx].wall_id;
                 self.walls[w_idx].painting = Some(paint);
+                let kind_roll = rng.next_usize(100);
+                let (kind, final_value) = if kind_roll < 15 {
+                    (PaintingKind::Vortex, 500 + (rng.next_usize(151) as u32) * 10)
+                } else if kind_roll < 30 {
+                    (PaintingKind::Treasure, 2000 + (rng.next_usize(201) as u32) * 10)
+                } else {
+                    (PaintingKind::Normal, value)
+                };
                 self.paintings.push(MazePainting {
                     id: self.paintings.len() + 1,
                     wall_id,
                     painting: paint,
-                    value,
+                    value: final_value,
                     revealed: false,
                     owner_player_idx: None,
+                    kind,
                 });
             }
         }
@@ -2946,8 +2965,18 @@ impl HedgeMaze {
                         .paintings
                         .iter()
                         .find(|p| p.wall_id == w.wall_id)
-                        .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx));
-                    if let Some((paint, paint_value, revealed, owner_idx)) = painting_entry {
+                        .map(|p| (p.painting, p.value, p.revealed, p.owner_player_idx, p.kind));
+                    if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) = painting_entry {
+                        if paint_kind != PaintingKind::Normal {
+                            // Cubetto viola di 1 cm per lato sul bordo superiore del muro a metà larghezza
+                            let cx_w = (x0 + x1) * 0.5;
+                            let cz_w = (z0 + z1) * 0.5;
+                            out_segments.push(GpuSegmentInstance {
+                                start_and_radius: [cx_w as f32, y1, cz_w as f32, 0.005],
+                                end_and_thickness: [cx_w as f32, y1 + 0.01, cz_w as f32, 0.005],
+                                color: [0.65, 0.15, 0.95, 1.0],
+                            });
+                        }
                         if revealed && face_len >= 1.5 && y1 >= 1.65 {
                             let p_cu = face_len * 0.5;
                             let p_cv = (y1 * 0.45).clamp(0.75, 1.45);
@@ -2972,6 +3001,11 @@ impl HedgeMaze {
                                 f_orig[1],
                                 f_orig[2] + f_norm[2] * 0.008,
                             ];
+                            let bg_col = if paint_kind == PaintingKind::Vortex {
+                                [0.04, 0.04, 0.06, 1.0]
+                            } else {
+                                paint.bg_color
+                            };
                             push_face_quad(
                                 out_solids,
                                 canvas_orig,
@@ -2981,7 +3015,7 @@ impl HedgeMaze {
                                 p_cv - p_half_h,
                                 p_cu + p_half_w,
                                 p_cv + p_half_h,
-                                paint.bg_color,
+                                bg_col,
                             );
 
                             // Figura geometrica principale + dettaglio interno

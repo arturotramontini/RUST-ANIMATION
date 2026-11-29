@@ -3661,7 +3661,9 @@ fn main() {
                                                     if !p.revealed {
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
-                                                        app_state.characters[idx].steps_available += 200;
+                                                        let is_special = p.kind != crate::maze::PaintingKind::Normal;
+                                                        let base_bonus = if is_special { 1000 } else { 200 };
+                                                        app_state.characters[idx].steps_available += base_bonus;
                                                         if in_room {
                                                             p.value += 500;
                                                             app_state.characters[idx].steps_available += 100;
