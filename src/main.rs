@@ -59,6 +59,10 @@ impl ControlTarget {
     }
 }
 
+fn default_steps_available() -> u32 {
+    200
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct CharacterState {
     pub name: String,
@@ -90,6 +94,12 @@ pub struct CharacterState {
     /// Nickname opzionale del giocatore
     #[serde(default)]
     pub nickname: String,
+    #[serde(default)]
+    pub steps_taken: u32,
+    #[serde(default = "default_steps_available")]
+    pub steps_available: u32,
+    #[serde(skip)]
+    pub step_dist_accum: f64,
     /// ID del muro scelto tramite casella di testo per la mossa di turno
     #[serde(skip)]
     pub target_wall_id: Option<usize>,
@@ -162,6 +172,8 @@ pub struct AppState {
     pub show_hover_wall_id: bool,
     #[serde(default)]
     pub player_views: Vec<CameraViewState>,
+    #[serde(default = "default_steps_available")]
+    pub min_steps_budget: u32,
     /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
     #[serde(default)]
     pub show_bounding_boxes: bool,
@@ -303,6 +315,7 @@ impl AppState {
             show_player_beacon: false,
             show_hover_wall_id: true,
             player_views: Vec::new(),
+            min_steps_budget: 200,
             show_bounding_boxes: false,
             show_collision_circles: false,
             characters: vec![
@@ -324,6 +337,9 @@ impl AppState {
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
                     nickname: String::new(),
+                    steps_taken: 0,
+                    steps_available: 20,
+                    step_dist_accum: 0.0,
                     target_wall_id: None,
                 },
                 CharacterState {
@@ -344,6 +360,9 @@ impl AppState {
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
                     nickname: String::new(),
+                    steps_taken: 0,
+                    steps_available: 20,
+                    step_dist_accum: 0.0,
                     target_wall_id: None,
                 },
                 CharacterState {
@@ -364,6 +383,9 @@ impl AppState {
                     collect_pebbles: false,
                     auto_path: VecDeque::new(),
                     nickname: String::new(),
+                    steps_taken: 0,
+                    steps_available: 20,
+                    step_dist_accum: 0.0,
                     target_wall_id: None,
                 },
             ],
@@ -508,6 +530,65 @@ impl AppState {
         self.player_views[old_idx] = cur;
         let target_view = self.player_views[new_idx].clone();
         self.apply_camera_view(&target_view);
+    }
+
+    pub fn record_player_step(&mut self, idx: usize, moved_dist: f64) -> bool {
+        if moved_dist <= 0.0001
+            || idx >= self.characters.len()
+            || self.characters[idx].kind == CharacterKind::Dog
+            || idx != self.current_turn_player_idx
+        {
+            return false;
+        }
+        self.characters[idx].step_dist_accum += moved_dist;
+        let mut exhausted = false;
+        while self.characters[idx].step_dist_accum >= 0.75 {
+            self.characters[idx].step_dist_accum -= 0.75;
+            let is_run = self.characters[idx].anim_mode == AnimMode::Run;
+            let cost: u32 = if is_run { 2 } else { 1 };
+            let recharge: u32 = if is_run { 1 } else { 2 };
+            self.characters[idx].steps_taken += cost;
+            self.characters[idx].steps_available =
+                self.characters[idx].steps_available.saturating_sub(cost);
+            for j in 0..self.characters.len() {
+                if j != idx
+                    && self.characters[j].visible
+                    && self.characters[j].kind != CharacterKind::Dog
+                {
+                    self.characters[j].steps_available += recharge;
+                }
+            }
+            if self.characters[idx].steps_available == 0 {
+                self.characters[idx].auto_path.clear();
+                self.characters[idx].target_wall_id = None;
+                let len = self.characters.len();
+                let mut next_idx = (idx + 1) % len;
+                for step in 1..=len {
+                    let cand = (idx + step) % len;
+                    if self.characters[cand].visible
+                        && self.characters[cand].kind != CharacterKind::Dog
+                    {
+                        next_idx = cand;
+                        break;
+                    }
+                }
+                let min_budget = self.min_steps_budget.max(1);
+                if next_idx != idx {
+                    self.characters[next_idx].steps_available =
+                        self.characters[next_idx].steps_available.max(min_budget);
+                    self.current_turn_player_idx = next_idx;
+                    self.last_turn_event = Some(format!(
+                        "⏸️ Passi esauriti! Turno passato a Giocatore {}",
+                        next_idx + 1
+                    ));
+                } else {
+                    self.characters[idx].steps_available = min_budget;
+                }
+                exhausted = true;
+                break;
+            }
+        }
+        exhausted
     }
 
     pub fn set_top_down_maze_view(&mut self, vp_w: u32, vp_h: u32) {
@@ -3658,6 +3739,7 @@ fn main() {
                                     let moved_dist = ((new_pos.0 - cur_pos.0).powi(2)
                                         + (new_pos.1 - cur_pos.1).powi(2))
                                     .sqrt();
+                                    let _ = app_state.record_player_step(idx, moved_dist);
 
                                     if too_close_to_stationary && !near_final_goal {
                                         // Aggira lateralmente il personaggio fermo invece di fermarsi
@@ -5040,6 +5122,14 @@ fn main() {
                                     }
                                 });
 
+                                ui.horizontal(|ui| {
+                                    ui.label("Budget passi min:");
+                                    ui.add(
+                                        egui::DragValue::new(&mut app_state.min_steps_budget)
+                                            .range(10..=2000)
+                                            .speed(5),
+                                    );
+                                });
                                 if ui
                                     .button("🏃 Riporta Personaggi all'Ingresso")
                                     .clicked()
@@ -5363,6 +5453,11 @@ fn main() {
                                             });
                                             ui.label(format!("Quadri acquisiti: {}", owned.len()));
                                             ui.label(format!("Totale valore: {} monete", total_val));
+                                            ui.label(format!(
+                                                "Passi fatti: {} | Disponibili: {}",
+                                                app_state.characters[idx].steps_taken,
+                                                app_state.characters[idx].steps_available
+                                            ));
                                         }) {
                                         let r = win_resp.response.rect;
                                         app_state.player_wins[idx].pos = [r.min.x, r.min.y];
