@@ -146,6 +146,8 @@ pub struct AppState {
     /// che indica la direzione di movimento (molto utile quando il personaggio è piccolo/zoom-out)
     #[serde(default = "default_true")]
     pub show_direction_arrow: bool,
+    #[serde(default)]
+    pub show_player_beacon: bool,
     /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
     #[serde(default)]
     pub show_bounding_boxes: bool,
@@ -273,6 +275,7 @@ impl AppState {
             show_ariadne_threads: true,
             show_pebbles: true,
             show_direction_arrow: true,
+            show_player_beacon: false,
             show_bounding_boxes: false,
             show_collision_circles: false,
             characters: vec![
@@ -2076,6 +2079,46 @@ fn append_ariadne_threads_and_pebbles(
 
     // 3. Freccia di servizio poco davanti al personaggio per indicare la direzione del movimento
     //    (indipendente dallo scheletro del personaggio e ben visibile anche quando il personaggio è piccolo!)
+    if app_state.show_player_beacon {
+        let target_idx = match app_state.active_target {
+            ControlTarget::Character(idx) => idx,
+            ControlTarget::All => app_state.current_turn_player_idx,
+        };
+        if let Some(ch) = app_state.characters.get(target_idx).filter(|c| c.visible) {
+            let cx = (ch.world_pos.0 - ref_world_pos.0) as f32;
+            let cz = (ch.world_pos.1 - ref_world_pos.1) as f32;
+            let beacon_col = [1.0, 0.85, 0.05, 1.0];
+            let ring_col = [1.0, 0.15, 0.65, 1.0];
+            // Colonna verticale alta 18m ben visibile anche dall'alto
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [cx, 0.0, cz, 0.25],
+                end_and_thickness: [cx, 18.0, cz, 0.25],
+                color: beacon_col,
+            });
+            // Croce/mirino largo sul pavimento e in cima alla colonna
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [cx - 1.6, 0.12, cz, 0.18],
+                end_and_thickness: [cx + 1.6, 0.12, cz, 0.18],
+                color: ring_col,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [cx, 0.12, cz - 1.6, 0.18],
+                end_and_thickness: [cx, 0.12, cz + 1.6, 0.18],
+                color: ring_col,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [cx - 1.3, 18.2, cz, 0.25],
+                end_and_thickness: [cx + 1.3, 18.2, cz, 0.25],
+                color: ring_col,
+            });
+            out_segments.push(GpuSegmentInstance {
+                start_and_radius: [cx, 18.2, cz - 1.3, 0.25],
+                end_and_thickness: [cx, 18.2, cz + 1.3, 0.25],
+                color: ring_col,
+            });
+        }
+    }
+
     if app_state.show_direction_arrow {
         for (idx, ch) in app_state.characters.iter().enumerate() {
             if !ch.visible {
@@ -4377,6 +4420,10 @@ fn main() {
                                     ui.checkbox(
                                         &mut app_state.show_direction_arrow,
                                         "🏹 Mostra Freccia Direzione",
+                                    );
+                                    ui.checkbox(
+                                        &mut app_state.show_player_beacon,
+                                        "📍 Segnalino Evidente Giocatore",
                                     );
                                     ui.checkbox(
                                         &mut app_state.show_bounding_boxes,
