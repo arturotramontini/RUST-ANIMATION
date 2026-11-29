@@ -347,8 +347,8 @@ impl Default for HedgeMaze {
             show_wall_outlines: true,
             show_exit_hint: false,
             show_direction_exit_aid: true,
-            requested_width_ew_m: 50.0,
-            requested_length_ns_m: 50.0,
+            requested_width_ew_m: 60.0,
+            requested_length_ns_m: 60.0,
             cols: 3,
             rows: 3,
             actual_width_ew_m: 9.5,
@@ -507,9 +507,12 @@ impl HedgeMaze {
         let mut max_room_area = 0usize;
         let mut max_room_dims = (0usize, 0usize);
         let mut created_rooms: Vec<(usize, usize, usize, usize)> = Vec::new();
+        let mut open_cell_grid = vec![vec![false; cols]; rows];
+        let mut open_cells_used = 0usize;
 
         if cols >= 3 && rows >= 3 {
             let total_cells = cols * rows;
+            let max_open_cells = ((total_cells as f64) * 0.20).floor() as usize;
             let min_rooms = if total_cells >= 36 {
                 3
             } else if total_cells >= 16 {
@@ -545,6 +548,26 @@ impl HedgeMaze {
                 }
                 let r0 = rng.next_usize(rows - rh + 1);
                 let c0 = rng.next_usize(cols - rw + 1);
+
+                let mut new_open_cells = 0usize;
+                for r in r0..(r0 + rh) {
+                    for c in c0..(c0 + rw) {
+                        if !open_cell_grid[r][c] {
+                            new_open_cells += 1;
+                        }
+                    }
+                }
+                if open_cells_used + new_open_cells > max_open_cells {
+                    continue;
+                }
+                for r in r0..(r0 + rh) {
+                    for c in c0..(c0 + rw) {
+                        if !open_cell_grid[r][c] {
+                            open_cell_grid[r][c] = true;
+                            open_cells_used += 1;
+                        }
+                    }
+                }
 
                 // Rimuoviamo tutti i muri interni e i pilastri interni della stanza `(r0..r0+rh, c0..c0+rw)`
                 for r in r0..(r0 + rh) {

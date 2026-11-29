@@ -26,19 +26,13 @@ const ROLLING_WINDOW: usize = 25;
 const STATE_FILE_PATH: &str = "app_state.json";
 
 fn app_data_dir() -> std::path::PathBuf {
-    let is_app_bundle = std::env::current_exe()
-        .ok()
-        .map(|p| p.to_string_lossy().contains(".app/Contents/MacOS"))
-        .unwrap_or(false);
-    if is_app_bundle {
-        if let Ok(home) = std::env::var("HOME") {
-            let dir = std::path::PathBuf::from(home)
-                .join("Library")
-                .join("Application Support")
-                .join("RustAnimation");
-            let _ = std::fs::create_dir_all(&dir);
-            return dir;
-        }
+    if let Ok(home) = std::env::var("HOME") {
+        let dir = std::path::PathBuf::from(home)
+            .join("Library")
+            .join("Application Support")
+            .join("RustAnimation");
+        let _ = std::fs::create_dir_all(&dir);
+        return dir;
     }
     std::path::PathBuf::from(".")
 }
@@ -218,24 +212,24 @@ fn default_speed_multiplier() -> f32 {
 
 fn default_maze_win() -> FloatingWinRect {
     FloatingWinRect {
-        pos: [16.0, 560.0],
-        size: [298.0, 275.0],
+        pos: [2.625, 129.8125],
+        size: [255.21875, 34.6875],
         open: true,
     }
 }
 
 fn default_game_win() -> FloatingWinRect {
     FloatingWinRect {
-        pos: [20.0, 420.0],
-        size: [280.0, 150.0],
+        pos: [27.125, 640.6875],
+        size: [204.875, 95.6875],
         open: true,
     }
 }
 
 fn default_goto_wall_win() -> FloatingWinRect {
     FloatingWinRect {
-        pos: [20.0, 320.0],
-        size: [220.0, 80.0],
+        pos: [23.5, 956.1875],
+        size: [197.375, 91.6875],
         open: true,
     }
 }
@@ -243,21 +237,21 @@ fn default_goto_wall_win() -> FloatingWinRect {
 impl Default for AppState {
     fn default() -> Self {
         Self {
-            main_window_pos: None,
-            main_window_size: [1360.0, 860.0],
+            main_window_pos: Some([1036, 359]),
+            main_window_size: [1638.0, 1084.0],
             gpu_win: FloatingWinRect {
-                pos: [330.0, 24.0],
-                size: [995.0, 790.0],
+                pos: [396.375, 38.53125],
+                size: [1182.125, 1045.4688],
                 open: true,
             },
             perf_win: FloatingWinRect {
-                pos: [16.0, 20.0],
-                size: [298.0, 205.0],
+                pos: [3.5, 25.5625],
+                size: [330.375, 242.6875],
                 open: true,
             },
             chars_win: FloatingWinRect {
-                pos: [16.0, 238.0],
-                size: [298.0, 310.0],
+                pos: [2.625, 73.8125],
+                size: [262.78125, 34.6875],
                 open: true,
             },
             maze_win: default_maze_win(),
@@ -346,11 +340,11 @@ impl Default for AppState {
             },
             origin_pos: (0.0, 0.0),
             origin_is_set: true,
-            cam_yaw: 0.28,
-            cam_pitch: 0.34,
-            cam_dist: 14.0,
-            cam_pan_offset: [0.0, 0.52, 0.0],
-            cam_centered_on_maze: false,
+            cam_yaw: std::f32::consts::PI,
+            cam_pitch: std::f32::consts::FRAC_PI_2,
+            cam_dist: 90.0,
+            cam_pan_offset: [0.0, 0.0, 0.0],
+            cam_centered_on_maze: true,
             click_move_marker: None,
             save_name: default_save_name(),
             save_status_msg: None,
@@ -444,6 +438,15 @@ impl AppState {
             maze_cz - ref_pos.1 as f32,
         ];
     }
+    pub fn set_top_down_maze_view(&mut self, vp_w: u32, vp_h: u32) {
+        self.cam_centered_on_maze = true;
+        self.cam_pitch = std::f32::consts::FRAC_PI_2;
+        self.cam_yaw = std::f32::consts::PI;
+        let (_, max_d) = self.zoom_limits(vp_w, vp_h);
+        self.cam_dist = max_d * 0.75;
+        self.cam_pan_offset = [0.0, 0.0, 0.0];
+    }
+
     pub fn load_or_default() -> Self {
         let path_buf = app_data_dir().join(STATE_FILE_PATH);
         let path = path_buf.as_path();
@@ -497,7 +500,16 @@ impl AppState {
                 }
             }
         }
-        Self::default()
+        let mut state = Self::default();
+        let saves_dir = app_data_dir().join("saves");
+        let saves_empty = std::fs::read_dir(&saves_dir)
+            .map(|mut d| d.next().is_none())
+            .unwrap_or(true);
+        if saves_empty {
+            state.save_to_file();
+            state.save_to_named_file();
+        }
+        state
     }
 
     pub fn save_to_file(&self) {
@@ -2931,6 +2943,7 @@ fn main() {
     let mut arrow_left_held = false;
     let mut arrow_right_held = false;
     let mut show_help_window = false;
+    let mut confirm_new_maze_modal = false;
     let mut show_exit_confirm = false;
     let mut exit_action: Option<bool> = None;
     let mut overlap_check_timer = 0.0_f32;
@@ -3131,15 +3144,10 @@ fn main() {
                                     KeyCode::KeyC => {
                                         let shift_held = egui_ctx.input(|i| i.modifiers.shift);
                                         if shift_held {
-                                            app_state.cam_centered_on_maze = true;
-                                            app_state.cam_pitch = std::f32::consts::FRAC_PI_2;
-                                            app_state.cam_yaw = std::f32::consts::PI;
-                                            let (_, max_d) = app_state.zoom_limits(
+                                            app_state.set_top_down_maze_view(
                                                 gpu_viewport.width,
                                                 gpu_viewport.height,
                                             );
-                                            app_state.cam_dist = max_d * 0.75;
-                                            app_state.cam_pan_offset = [0.0, 0.0, 0.0];
                                         } else {
                                             app_state.cam_centered_on_maze = false;
                                             let heading = match app_state.active_target {
@@ -4142,6 +4150,18 @@ fn main() {
                                     if ui.button("💾 Salva Stato JSON").clicked() {
                                         app_state.save_to_file();
                                     }
+                                    if ui
+                                        .button("🔄 Reset 1° Avvio")
+                                        .on_hover_text("Elimina app_state.json e saves/ e ripristina i default di fabbrica")
+                                        .clicked()
+                                    {
+                                        let dir = app_data_dir();
+                                        let _ = std::fs::remove_file(dir.join(STATE_FILE_PATH));
+                                        let _ = std::fs::remove_dir_all(dir.join("saves"));
+                                        app_state = AppState::default();
+                                        app_state.save_to_file();
+                                        app_state.save_to_named_file();
+                                    }
                                     ui.label(
                                         egui::RichText::new("Frecce: ↑ Avanza | ↓ 180°+Avanza | ←/→ Ruota")
                                             .small(),
@@ -4790,22 +4810,30 @@ fn main() {
                                         )
                                         .clicked()
                                     {
-                                        let start_pos = app_state.reference_world_pos();
-                                        let new_seed = app_state.maze.seed.wrapping_add(1);
-                                        // Allinea i personaggi nel corridoio di partenza rivolti a Nord (+Z, heading = 0)
-                                        for ch in &mut app_state.characters {
-                                            ch.heading_yaw = 0.0;
-                                            ch.world_pos = (
-                                                start_pos.0 + ch.default_offset.0,
-                                                start_pos.1 + ch.default_offset.1,
+                                        if !app_state.maze.walls.is_empty() {
+                                            confirm_new_maze_modal = true;
+                                        } else {
+                                            let start_pos = app_state.reference_world_pos();
+                                            let new_seed = app_state.maze.seed.wrapping_add(1);
+                                            // Allinea i personaggi nel corridoio di partenza rivolti a Nord (+Z, heading = 0)
+                                            for ch in &mut app_state.characters {
+                                                ch.heading_yaw = 0.0;
+                                                ch.world_pos = (
+                                                    start_pos.0 + ch.default_offset.0,
+                                                    start_pos.1 + ch.default_offset.1,
+                                                );
+                                                ch.blocked_by_obstacle = false;
+                                                ch.ariadne_trail = vec![ch.world_pos];
+                                            }
+                                            app_state.pebbles.clear();
+                                            app_state.origin_pos = start_pos;
+                                            app_state.origin_is_set = true;
+                                            app_state.maze.generate(start_pos, new_seed);
+                                            app_state.set_top_down_maze_view(
+                                                gpu_viewport.width,
+                                                gpu_viewport.height,
                                             );
-                                            ch.blocked_by_obstacle = false;
-                                            ch.ariadne_trail = vec![ch.world_pos];
                                         }
-                                        app_state.pebbles.clear();
-                                        app_state.origin_pos = start_pos;
-                                        app_state.origin_is_set = true;
-                                        app_state.maze.generate(start_pos, new_seed);
                                     }
 
                                     if ui
@@ -4815,6 +4843,10 @@ fn main() {
                                         let start_pos = app_state.maze.start_anchor_pos;
                                         let seed = app_state.maze.seed;
                                         app_state.maze.generate(start_pos, seed);
+                                        app_state.set_top_down_maze_view(
+                                            gpu_viewport.width,
+                                            gpu_viewport.height,
+                                        );
                                     }
                                 });
 
@@ -5325,6 +5357,55 @@ fn main() {
                                                         .size(15.0),
                                                 );
                                             });
+                                    });
+                            }
+
+                            if confirm_new_maze_modal {
+                                egui::Window::new("⚠️ Labirinto già esistente")
+                                    .collapsible(false)
+                                    .resizable(false)
+                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                                    .show(ctx, |ui| {
+                                        ui.label("Esiste già un labirinto attivo.");
+                                        ui.label("Vuoi salvare prima un backup o riscriverlo da nuovo?");
+                                        ui.add_space(4.0);
+                                        ui.label(
+                                            egui::RichText::new(
+                                                "Nota: non viene eseguito alcun backup automatico; per ora è compito dell'utente salvare.",
+                                            )
+                                            .small()
+                                            .weak(),
+                                        );
+                                        ui.add_space(8.0);
+                                        ui.horizontal(|ui| {
+                                            let mut do_generate = false;
+                                            if ui.button("💾 Salva Backup Prima").clicked() {
+                                                app_state.save_to_named_file();
+                                                do_generate = true;
+                                            }
+                                            if ui.button("🎲 Riscrivi da Nuovo").clicked() {
+                                                do_generate = true;
+                                            }
+                                            if ui.button("Annulla").clicked() {
+                                                confirm_new_maze_modal = false;
+                                            }
+                                            if do_generate {
+                                                let new_seed = (std::time::SystemTime::now()
+                                                    .duration_since(std::time::UNIX_EPOCH)
+                                                    .map(|d| d.as_nanos() as u64)
+                                                    .unwrap_or(98765))
+                                                    ^ (app_state.maze.seed.wrapping_mul(6364136223846793005));
+                                                let start_pos = app_state.reference_world_pos();
+                                                app_state.origin_pos = start_pos;
+                                                app_state.origin_is_set = true;
+                                                app_state.maze.generate(start_pos, new_seed);
+                                                app_state.set_top_down_maze_view(
+                                                    gpu_viewport.width,
+                                                    gpu_viewport.height,
+                                                );
+                                                confirm_new_maze_modal = false;
+                                            }
+                                        });
                                     });
                             }
 
