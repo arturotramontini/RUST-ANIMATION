@@ -558,9 +558,12 @@ impl AppState {
                     self.characters[j].steps_available += recharge;
                 }
             }
-            if self.characters[idx].steps_available == 0 {
+            if self.characters[idx].steps_available < 10 {
                 self.characters[idx].auto_path.clear();
                 self.characters[idx].target_wall_id = None;
+                let min_budget = self.min_steps_budget.max(1);
+                self.characters[idx].steps_available =
+                    self.characters[idx].steps_available.max(min_budget);
                 let len = self.characters.len();
                 let mut next_idx = (idx + 1) % len;
                 for step in 1..=len {
@@ -572,15 +575,13 @@ impl AppState {
                         break;
                     }
                 }
-                let min_budget = self.min_steps_budget.max(1);
                 if next_idx != idx {
                     self.last_turn_event = Some(format!(
-                        "⏸️ Passi esauriti per Giocatore {}! Cambio turno tra 3.5s...",
-                        idx + 1
+                        "⏸️ Passi esauriti (<10) per Giocatore {}! Ricaricati a {} — cambio turno tra 3s...",
+                        idx + 1,
+                        self.characters[idx].steps_available
                     ));
                     pending_next = Some(next_idx);
-                } else {
-                    self.characters[idx].steps_available = min_budget;
                 }
                 break;
             }
@@ -3349,8 +3350,34 @@ fn main() {
                                         }
                                     }
                                     KeyCode::KeyP => {
-                                        app_state.render_opts.show_ponytail =
-                                            !app_state.render_opts.show_ponytail;
+                                        let idx = app_state.current_turn_player_idx;
+                                        if idx < app_state.characters.len()
+                                            && !app_state.characters[idx].auto_path.is_empty()
+                                            && pending_turn_switch.is_none()
+                                        {
+                                            app_state.characters[idx].auto_path.clear();
+                                            app_state.characters[idx].target_wall_id = None;
+                                            let len = app_state.characters.len();
+                                            let mut next_idx = (idx + 1) % len;
+                                            for step in 1..=len {
+                                                let cand = (idx + step) % len;
+                                                if app_state.characters[cand].visible
+                                                    && app_state.characters[cand].kind != CharacterKind::Dog
+                                                {
+                                                    next_idx = cand;
+                                                    break;
+                                                }
+                                            }
+                                            if next_idx != idx {
+                                                app_state.last_turn_event = Some(format!(
+                                                    "🛑 Percorso interrotto (P) da Giocatore {}! Turno a Giocatore {} tra 3s...",
+                                                    idx + 1,
+                                                    next_idx + 1
+                                                ));
+                                                pending_turn_switch =
+                                                    Some((next_idx, std::time::Instant::now()));
+                                            }
+                                        }
                                     }
                                     KeyCode::KeyM => {
                                         app_state.use_msaa = !app_state.use_msaa;
@@ -3643,8 +3670,12 @@ fn main() {
                                                         ));
                                                     }
                                                 } else {
+                                                    app_state.characters[idx].steps_available =
+                                                        app_state.characters[idx]
+                                                            .steps_available
+                                                            .saturating_sub(10);
                                                     app_state.last_turn_event = Some(format!(
-                                                        "Muro #{}: nessun quadro nascosto.",
+                                                        "Muro #{}: nessun quadro nascosto (-10 passi).",
                                                         wall_id
                                                     ));
                                                 }
@@ -5769,7 +5800,7 @@ fn main() {
                             }
 
                             if let Some((next_idx, started_at)) = pending_turn_switch {
-                                let rem = (3.5 - started_at.elapsed().as_secs_f32()).max(0.0);
+                                let rem = (3.0 - started_at.elapsed().as_secs_f32()).max(0.0);
                                 egui::Window::new("⏸️ Passi Esauriti")
                                     .collapsible(false)
                                     .resizable(false)
@@ -5777,7 +5808,7 @@ fn main() {
                                     .show(ctx, |ui| {
                                         ui.label(
                                             egui::RichText::new(format!(
-                                                "Passi a 0! Cambio turno a Giocatore {} tra {:.1}s...",
+                                                "Passi sotto 10! Ricarica completata — turno a Giocatore {} tra {:.1}s...",
                                                 next_idx + 1,
                                                 rem
                                             ))
@@ -5837,7 +5868,7 @@ fn main() {
                             }
 
                             if let Some((next_idx, started_at)) = pending_turn_switch {
-                                if started_at.elapsed().as_secs_f32() >= 3.5 {
+                                if started_at.elapsed().as_secs_f32() >= 3.0 {
                                     let min_budget = app_state.min_steps_budget.max(1);
                                     if next_idx < app_state.characters.len() {
                                         app_state.characters[next_idx].steps_available =
