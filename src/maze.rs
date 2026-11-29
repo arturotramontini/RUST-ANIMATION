@@ -2,10 +2,10 @@ use crate::skeleton::{GpuSegmentInstance, SolidVertex};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
-pub const CORRIDOR_WIDTH_M: f64 = 2.5;
+pub const CORRIDOR_WIDTH_M: f64 = 4.5;
 pub const WALL_THICKNESS_M: f64 = 0.5;
 pub const WALL_HEIGHT_M: f32 = 2.5;
-pub const CELL_PITCH_M: f64 = CORRIDOR_WIDTH_M + WALL_THICKNESS_M; // 3.0 metri
+pub const CELL_PITCH_M: f64 = CORRIDOR_WIDTH_M + WALL_THICKNESS_M; // 5.0 metri
 /// Raggio di ingombro FISSO del personaggio da fermo (indipendente dal fattore di ingrandimento `scale`!)
 pub const FIXED_CHARACTER_COLLISION_RADIUS_M: f64 = 0.16;
 
