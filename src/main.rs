@@ -2225,8 +2225,11 @@ fn append_ariadne_threads_and_pebbles(
         if let Some(ch) = app_state.characters.get(target_idx).filter(|c| c.visible) {
             let cx = (ch.world_pos.0 - ref_world_pos.0) as f32;
             let cz = (ch.world_pos.1 - ref_world_pos.1) as f32;
-            let beacon_col = [1.0, 0.85, 0.05, 1.0];
-            let ring_col = [1.0, 0.15, 0.65, 1.0];
+            let (beacon_col, ring_col) = match target_idx {
+                0 => ([1.0, 0.85, 0.05, 1.0], [1.0, 0.15, 0.65, 1.0]), // Giocatore 1: Oro + Fucsia
+                1 => ([0.15, 0.95, 0.45, 1.0], [1.0, 0.50, 0.05, 1.0]), // Giocatore 2: Verde + Arancione
+                _ => ([0.75, 0.30, 1.0, 1.0], [1.0, 1.0, 1.0, 1.0]),
+            };
             // Colonna verticale alta 18m ben visibile anche dall'alto
             out_segments.push(GpuSegmentInstance {
                 start_and_radius: [cx, 0.0, cz, 0.25],
@@ -3646,6 +3649,9 @@ fn main() {
                                                 if !app_state.maze.visited_walls.contains(&wall_id) {
                                                     app_state.maze.visited_walls.push(wall_id);
                                                 }
+                                                let in_room = app_state.maze.is_in_room(
+                                                    app_state.characters[idx].world_pos,
+                                                );
                                                 if let Some(p) = app_state
                                                     .maze
                                                     .paintings
@@ -3656,12 +3662,31 @@ fn main() {
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
                                                         app_state.characters[idx].steps_available += 200;
-                                                        app_state.last_turn_event = Some(format!(
-                                                            "Giocatore {} ha scoperto il quadro #{} ({} monete, +200 passi)!",
-                                                            idx + 1,
-                                                            p.id,
-                                                            p.value
-                                                        ));
+                                                        if in_room {
+                                                            p.value += 500;
+                                                            app_state.characters[idx].steps_available += 100;
+                                                            for j in 0..app_state.characters.len() {
+                                                                if j != idx
+                                                                    && app_state.characters[j].visible
+                                                                    && app_state.characters[j].kind != CharacterKind::Dog
+                                                                {
+                                                                    app_state.characters[j].steps_available += 10;
+                                                                }
+                                                            }
+                                                            app_state.last_turn_event = Some(format!(
+                                                                "Giocatore {} ha scoperto il quadro #{} in una STANZA ({} monete, +300 passi, +10 passi agli altri)!",
+                                                                idx + 1,
+                                                                p.id,
+                                                                p.value
+                                                            ));
+                                                        } else {
+                                                            app_state.last_turn_event = Some(format!(
+                                                                "Giocatore {} ha scoperto il quadro #{} ({} monete, +200 passi)!",
+                                                                idx + 1,
+                                                                p.id,
+                                                                p.value
+                                                            ));
+                                                        }
                                                     } else {
                                                         let owner_num = p.owner_player_idx.map(|o| o + 1).unwrap_or(0);
                                                         app_state.last_turn_event = Some(format!(

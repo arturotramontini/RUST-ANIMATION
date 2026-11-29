@@ -298,6 +298,8 @@ pub struct HedgeMaze {
     /// Stanze chiuse con tappeto rosso (con muri abbattibili o porte scorrevoli)
     #[serde(default)]
     pub closed_rooms: Vec<ClosedRoom>,
+    #[serde(default)]
+    pub open_rooms: Vec<(f64, f64, f64, f64)>,
     /// Chiavi dorate posizionate nel labirinto
     #[serde(default)]
     pub keys: Vec<MazeKey>,
@@ -365,6 +367,7 @@ impl Default for HedgeMaze {
             v_walls: Vec::new(),
             walls: Vec::new(),
             closed_rooms: Vec::new(),
+            open_rooms: Vec::new(),
             keys: Vec::new(),
             paintings: Vec::new(),
             visited_walls: Vec::new(),
@@ -423,6 +426,14 @@ impl HedgeMaze {
     /// - da 1 a 4 uscite casuali sul perimetro (Nord, Est, Ovest) e percorsi multipli
     /// - linea rossa lungo il muro Nord
     /// - punto di partenza centrato su `start_anchor_pos` (dove partono i personaggi!)
+    pub fn is_in_room(&self, pos: (f64, f64)) -> bool {
+        self.closed_rooms.iter().any(|rm| {
+            pos.0 >= rm.min_x && pos.0 <= rm.max_x && pos.1 >= rm.min_z && pos.1 <= rm.max_z
+        }) || self.open_rooms.iter().any(|&(min_x, max_x, min_z, max_z)| {
+            pos.0 >= min_x && pos.0 <= max_x && pos.1 >= min_z && pos.1 <= max_z
+        })
+    }
+
     pub fn generate(&mut self, start_anchor_pos: (f64, f64), seed: u64) {
         self.cols = Self::meters_to_cells(self.requested_width_ew_m);
         self.rows = Self::meters_to_cells(self.requested_length_ns_m);
@@ -504,6 +515,7 @@ impl HedgeMaze {
         //    - 4x5 / 5x4 / 5x5 celle (fino a 14,5m x 14,5m)
         //    - 6x6 celle (17,5m x 17,5m nei labirinti molto grandi!)
         self.open_zones_count = 0;
+        self.open_rooms.clear();
         let mut max_room_area = 0usize;
         let mut max_room_dims = (0usize, 0usize);
         let mut created_rooms: Vec<(usize, usize, usize, usize)> = Vec::new();
@@ -591,6 +603,11 @@ impl HedgeMaze {
                     max_room_dims = (rw, rh);
                 }
                 created_rooms.push((r0, c0, rh, rw));
+                let r_min_x = self.origin_sw_pos.0 + WALL_THICKNESS_M + (c0 as f64) * CELL_PITCH_M;
+                let r_max_x = r_min_x + (rw as f64) * CELL_PITCH_M - WALL_THICKNESS_M;
+                let r_min_z = self.origin_sw_pos.1 + WALL_THICKNESS_M + (r0 as f64) * CELL_PITCH_M;
+                let r_max_z = r_min_z + (rh as f64) * CELL_PITCH_M - WALL_THICKNESS_M;
+                self.open_rooms.push((r_min_x, r_max_x, r_min_z, r_max_z));
                 self.open_zones_count += 1;
             }
         }
