@@ -12,24 +12,22 @@ Ci sono due modi: **scaricare l'eseguibile pronto** (se è stato caricato nella 
 
 ### Opzione 1: Scaricare l'eseguibile pronto (da GitHub Releases)
 
-1. Vai nella sezione **[Releases](https://github.com/arturotramontini/RUST-ANIMATION/releases)** del repository e scarica il file per Mac (es. `rust-stickman-metal` o un file `.zip`).
-2. Se è un `.zip`, fai doppio clic per estrarlo.
-3. **Abilitare l'eseguibile su macOS (importante)**:
-   Poiché l'app non è firmata con un certificato Apple Developer, macOS la bloccherà al primo avvio. Per sbloccarla:
+1. Vai nella sezione **[Releases](https://github.com/arturotramontini/RUST-ANIMATION/releases)** del repository e scarica `RustAnimation.dmg`.
+2. Apri `RustAnimation.dmg` con un doppio clic e trascina **`RustAnimation.app`** dentro la cartella **Applicazioni**.
 
-   - **Metodo grafico (più semplice):**
-     1. Fai **clic destro** (o `Control + clic`) sul file `rust-stickman-metal` e scegli **Apri**.
-     2. Se appare un avviso che dice *"Impossibile aprire perché proviene da uno sviluppatore non identificato"*, clicca su **Fine** / **Annulla**.
-     3. Apri **Impostazioni di Sistema** → **Privacy e sicurezza**.
-     4. Scorri in basso fino alla sezione **Sicurezza**: vedrai un messaggio su `rust-stickman-metal` con il pulsante **Apri comunque**. Cliccalo e conferma.
+> [!IMPORTANT]
+> **Se macOS dice: *"RustAnimation.app è danneggiato e non può essere aperto"***
+>
+> È un blocco normale di macOS per le app scaricate da internet senza firma digitale Apple (il file **non** è danneggiato).
+> Per sbloccarlo in 5 secondi:
+> 1. Apri il **Terminale** (`Cmd + Spazio`, scrivi `Terminale` e premi Invio).
+> 2. Incolla questo comando e premi Invio:
+>    ```zsh
+>    xattr -cr /Applications/RustAnimation.app
+>    ```
+> 3. Ora apri **RustAnimation** da **Applicazioni** con un doppio clic!
 
-   - **Metodo rapido da Terminale (alternativa):**
-     Apri l'app **Terminale** (la trovi con Spotlight `Cmd + Spazio` cercando `Terminale`), trascina il file dentro la finestra dopo aver scritto `xattr -cr ` e premi Invio:
-     ```zsh
-     xattr -cr /percorso/del/file/rust-stickman-metal
-     chmod +x /percorso/del/file/rust-stickman-metal
-     ```
-     Poi potrai avviarlo con un doppio clic.
+*(In alternativa, se invece appare "sviluppatore non identificato", vai in **Impostazioni di Sistema → Privacy e sicurezza** e clicca su **Apri comunque**).*
 
 ---
 
