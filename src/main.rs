@@ -532,16 +532,16 @@ impl AppState {
         self.apply_camera_view(&target_view);
     }
 
-    pub fn record_player_step(&mut self, idx: usize, moved_dist: f64) -> bool {
+    pub fn record_player_step(&mut self, idx: usize, moved_dist: f64) -> Option<usize> {
         if moved_dist <= 0.0001
             || idx >= self.characters.len()
             || self.characters[idx].kind == CharacterKind::Dog
             || idx != self.current_turn_player_idx
         {
-            return false;
+            return None;
         }
         self.characters[idx].step_dist_accum += moved_dist;
-        let mut exhausted = false;
+        let mut pending_next = None;
         while self.characters[idx].step_dist_accum >= 0.75 {
             self.characters[idx].step_dist_accum -= 0.75;
             let is_run = self.characters[idx].anim_mode == AnimMode::Run;
@@ -574,21 +574,18 @@ impl AppState {
                 }
                 let min_budget = self.min_steps_budget.max(1);
                 if next_idx != idx {
-                    self.characters[next_idx].steps_available =
-                        self.characters[next_idx].steps_available.max(min_budget);
-                    self.current_turn_player_idx = next_idx;
                     self.last_turn_event = Some(format!(
-                        "⏸️ Passi esauriti! Turno passato a Giocatore {}",
-                        next_idx + 1
+                        "⏸️ Passi esauriti per Giocatore {}! Cambio turno tra 3.5s...",
+                        idx + 1
                     ));
+                    pending_next = Some(next_idx);
                 } else {
                     self.characters[idx].steps_available = min_budget;
                 }
-                exhausted = true;
                 break;
             }
         }
-        exhausted
+        pending_next
     }
 
     pub fn set_top_down_maze_view(&mut self, vp_w: u32, vp_h: u32) {
@@ -3165,6 +3162,7 @@ fn main() {
     let mut confirm_new_maze_modal = false;
     let mut hover_wall_id: Option<usize> = None;
     let mut last_hover_wall_check = std::time::Instant::now();
+    let mut pending_turn_switch: Option<(usize, std::time::Instant)> = None;
     let mut prev_active_player_idx = match app_state.active_target {
         ControlTarget::Character(idx) => idx,
         ControlTarget::All => app_state.current_turn_player_idx,
@@ -3630,8 +3628,9 @@ fn main() {
                                                     if !p.revealed {
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
+                                                        app_state.characters[idx].steps_available += 200;
                                                         app_state.last_turn_event = Some(format!(
-                                                            "Giocatore {} ha scoperto il quadro #{} ({} monete)!",
+                                                            "Giocatore {} ha scoperto il quadro #{} ({} monete, +200 passi)!",
                                                             idx + 1,
                                                             p.id,
                                                             p.value
@@ -3739,7 +3738,11 @@ fn main() {
                                     let moved_dist = ((new_pos.0 - cur_pos.0).powi(2)
                                         + (new_pos.1 - cur_pos.1).powi(2))
                                     .sqrt();
-                                    let _ = app_state.record_player_step(idx, moved_dist);
+                                    if let Some(next_idx) = app_state.record_player_step(idx, moved_dist) {
+                                        if pending_turn_switch.is_none() {
+                                            pending_turn_switch = Some((next_idx, std::time::Instant::now()));
+                                        }
+                                    }
 
                                     if too_close_to_stationary && !near_final_goal {
                                         // Aggira lateralmente il personaggio fermo invece di fermarsi
@@ -5765,6 +5768,25 @@ fn main() {
                                     });
                             }
 
+                            if let Some((next_idx, started_at)) = pending_turn_switch {
+                                let rem = (3.5 - started_at.elapsed().as_secs_f32()).max(0.0);
+                                egui::Window::new("⏸️ Passi Esauriti")
+                                    .collapsible(false)
+                                    .resizable(false)
+                                    .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+                                    .show(ctx, |ui| {
+                                        ui.label(
+                                            egui::RichText::new(format!(
+                                                "Passi a 0! Cambio turno a Giocatore {} tra {:.1}s...",
+                                                next_idx + 1,
+                                                rem
+                                            ))
+                                            .size(18.0)
+                                            .strong(),
+                                        );
+                                    });
+                            }
+
                             if confirm_new_maze_modal {
                                 egui::Window::new("⚠️ Labirinto già esistente")
                                     .collapsible(false)
@@ -5812,6 +5834,19 @@ fn main() {
                                             }
                                         });
                                     });
+                            }
+
+                            if let Some((next_idx, started_at)) = pending_turn_switch {
+                                if started_at.elapsed().as_secs_f32() >= 3.5 {
+                                    let min_budget = app_state.min_steps_budget.max(1);
+                                    if next_idx < app_state.characters.len() {
+                                        app_state.characters[next_idx].steps_available =
+                                            app_state.characters[next_idx].steps_available.max(min_budget);
+                                        app_state.current_turn_player_idx = next_idx;
+                                    }
+                                    app_state.last_turn_event = None;
+                                    pending_turn_switch = None;
+                                }
                             }
 
                             let cur_active_player_idx = match app_state.active_target {
