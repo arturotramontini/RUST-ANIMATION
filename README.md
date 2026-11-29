@@ -1,6 +1,26 @@
 # RUST-ANIMATION (`rust-stickman-metal`)
 
-Applicazione grafica in Rust (basata su `wgpu`, `egui` e `winit`) per animazioni e labirinti su macOS.
+Applicazione grafica 3D in Rust (basata su `wgpu`/Metal, `egui` e `winit`) per esplorare labirinti di siepi in 3D su macOS.
+
+---
+
+## Cos'è il gioco e qual è lo scopo
+
+In **RUST-ANIMATION** controlli un gruppo di personaggi (**Giocatore 1 - Uomo**, **Giocatore 2 - Donna** e un **Cane**) all'interno di un labirinto di siepi 3D generato proceduralmente (di default **60×60 metri**, con stanze, spazi aperti, corridoi, muri numerati e una bussola).
+
+### Obiettivi principali
+- **Trovare l'uscita del labirinto**: esplora i corridoi orientandoti con la **bussola**, l'indicatore di distanza dall'uscita e gli aiuti visivi (**Filo di Arianna** e **Sassolini** per non perdere la strada).
+- **Gioco Quadri (sfida a turni)**: lungo i muri del labirinto sono appesi dei **quadri** con un valore in monete. A turno, Giocatore 1 e Giocatore 2 possono esplorare il labirinto (o raggiungere un muro specifico tramite **Vai al Muro**) per acquisire i quadri e accumulare il punteggio più alto.
+- **Generare e salvare labirinti**: puoi creare nuovi labirinti personalizzati, salvarli e ricaricarli in qualsiasi momento.
+
+### Comandi principali
+- **Frecce direzionali**: `↑` Avanza | `↓` Ruota 180° e avanza | `← / →` Ruota
+- **Mouse / Magic Mouse**:
+  - **Tasto sinistro**: orbita la telecamera
+  - **Tasto destro**: sposta la vista (*pan*)
+  - **Rotellina / scroll**: zoom
+  - **Tasto centrale**: ruota la direzione del personaggio
+- **`Shift + C`**: vista dall'alto centrata sull'intero labirinto
 
 ---
 
