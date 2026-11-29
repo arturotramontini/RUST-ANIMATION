@@ -5074,8 +5074,8 @@ fn main() {
                                 if app_state.player_wins.len() < app_state.characters.len() {
                                     for idx in app_state.player_wins.len()..app_state.characters.len() {
                                         app_state.player_wins.push(FloatingWinRect {
-                                            pos: [320.0 + (idx as f32) * 260.0, 420.0],
-                                            size: [245.0, 200.0],
+                                            pos: [22.75, 748.0 + (idx as f32) * 100.0],
+                                            size: [210.0, 92.0],
                                             open: true,
                                         });
                                     }
