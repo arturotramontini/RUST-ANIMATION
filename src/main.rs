@@ -5228,10 +5228,10 @@ fn main() {
                                             + delta.y * 0.008)
                                             .clamp(MIN_CAM_PITCH_RAD, MAX_CAM_PITCH_RAD);
                                     }
-                                    if vp_resp.dragged_by(egui::PointerButton::Secondary) {
+                                    if vp_resp.dragged_by(egui::PointerButton::Middle) {
                                         app_state.rotate_target_heading(delta.x * 0.008);
                                     }
-                                    if vp_resp.dragged_by(egui::PointerButton::Middle) {
+                                    if vp_resp.dragged_by(egui::PointerButton::Secondary) {
                                         let forward = -Vec3::new(
                                             app_state.cam_pitch.cos() * app_state.cam_yaw.sin(),
                                             app_state.cam_pitch.sin(),
