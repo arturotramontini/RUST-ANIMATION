@@ -981,7 +981,7 @@ impl HedgeMaze {
                     };
                     h_wall_info[r][c] = Some((height, material));
 
-                    let painting = if h_special[r][c].is_none() {
+                    let _painting = if h_special[r][c].is_none() {
                         maybe_painting(&mut rng, x1 - x0, height)
                     } else {
                         None
@@ -1030,7 +1030,7 @@ impl HedgeMaze {
                     };
                     v_wall_info[r][c] = Some((height, material));
 
-                    let painting = if v_special[r][c].is_none() {
+                    let _painting = if v_special[r][c].is_none() {
                         maybe_painting(&mut rng, z1 - z0, height)
                     } else {
                         None
@@ -1433,8 +1433,8 @@ impl HedgeMaze {
                     && w.min_z < max_z - 0.02
                     && w.max_z > min_z + 0.02
             });
-            let mut min_x = corner_l_x + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
-            let mut max_x = corner_r_x + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
+            let min_x = corner_l_x + if has_left_corner { WALL_THICKNESS_M } else { 0.0 };
+            let max_x = corner_r_x + if has_right_corner { 0.0 } else { WALL_THICKNESS_M };
             let wall_id = self.walls.iter().map(|w| w.wall_id).max().unwrap_or(0) + 1;
             self.walls.push(HedgeWallBox {
                 min_x,
