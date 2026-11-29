@@ -158,6 +158,8 @@ pub struct AppState {
     pub show_direction_arrow: bool,
     #[serde(default)]
     pub show_player_beacon: bool,
+    #[serde(default = "default_true")]
+    pub show_hover_wall_id: bool,
     #[serde(default)]
     pub player_views: Vec<CameraViewState>,
     /// Flag ON/OFF per visualizzare il parallelepipedo di ingombro di ciascun personaggio
@@ -299,6 +301,7 @@ impl AppState {
             show_pebbles: true,
             show_direction_arrow: true,
             show_player_beacon: false,
+            show_hover_wall_id: true,
             player_views: Vec::new(),
             show_bounding_boxes: false,
             show_collision_circles: false,
@@ -2172,6 +2175,32 @@ fn append_ariadne_threads_and_pebbles(
                 end_and_thickness: [cx, 18.2, cz + 1.3, 0.25],
                 color: ring_col,
             });
+            // Segnalatore distinto (ciano/blu) per il muro di destinazione scelto
+            let target_wid = ch.target_wall_id.or(app_state.maze.highlighted_wall_id);
+            if let Some(wid) = target_wid {
+                if let Some(w) = app_state.maze.walls.iter().find(|w| w.wall_id == wid) {
+                    let wx = ((w.min_x + w.max_x) * 0.5 - ref_world_pos.0) as f32;
+                    let wz = ((w.min_z + w.max_z) * 0.5 - ref_world_pos.1) as f32;
+                    let wall_col = [0.1, 0.85, 1.0, 1.0];
+                    let wall_top_col = [0.0, 0.45, 1.0, 1.0];
+                    out_segments.push(GpuSegmentInstance {
+                        start_and_radius: [wx, 0.0, wz, 0.20],
+                        end_and_thickness: [wx, 15.0, wz, 0.20],
+                        color: wall_col,
+                    });
+                    // X diagonale in cima per distinguerlo dalla croce del giocatore
+                    out_segments.push(GpuSegmentInstance {
+                        start_and_radius: [wx - 1.1, 15.2, wz - 1.1, 0.22],
+                        end_and_thickness: [wx + 1.1, 15.2, wz + 1.1, 0.22],
+                        color: wall_top_col,
+                    });
+                    out_segments.push(GpuSegmentInstance {
+                        start_and_radius: [wx - 1.1, 15.2, wz + 1.1, 0.22],
+                        end_and_thickness: [wx + 1.1, 15.2, wz - 1.1, 0.22],
+                        color: wall_top_col,
+                    });
+                }
+            }
         }
     }
 
@@ -3053,6 +3082,8 @@ fn main() {
     let mut arrow_right_held = false;
     let mut show_help_window = false;
     let mut confirm_new_maze_modal = false;
+    let mut hover_wall_id: Option<usize> = None;
+    let mut last_hover_wall_check = std::time::Instant::now();
     let mut prev_active_player_idx = match app_state.active_target {
         ControlTarget::Character(idx) => idx,
         ControlTarget::All => app_state.current_turn_player_idx,
@@ -3628,7 +3659,42 @@ fn main() {
                                         + (new_pos.1 - cur_pos.1).powi(2))
                                     .sqrt();
 
-                                    if too_close_to_stationary || (blocked && moved_dist < 0.002) {
+                                    if too_close_to_stationary && !near_final_goal {
+                                        // Aggira lateralmente il personaggio fermo invece di fermarsi
+                                        let perp_x = -dz / dist;
+                                        let perp_z = dx / dist;
+                                        let mut steered = None;
+                                        let steer_step = (moved_dist * 3.5).max(0.35);
+                                        for sign in [1.0_f64, -1.0_f64] {
+                                            let s_dx = (dx / dist * 0.4 + perp_x * sign * 1.25) * steer_step;
+                                            let s_dz = (dz / dist * 0.4 + perp_z * sign * 1.25) * steer_step;
+                                            let (s_pos, s_blocked) = app_state.maze.resolve_movement(
+                                                cur_pos,
+                                                s_dx,
+                                                s_dz,
+                                                yaw,
+                                            );
+                                            let still_close = app_state.characters.iter().enumerate().any(|(j, other)| {
+                                                j != idx
+                                                    && other.visible
+                                                    && other.kind != CharacterKind::Dog
+                                                    && ((other.world_pos.0 - s_pos.0).powi(2)
+                                                        + (other.world_pos.1 - s_pos.1).powi(2))
+                                                        < 1.05_f64 * 1.05_f64
+                                            });
+                                            if !s_blocked && !still_close {
+                                                steered = Some(s_pos);
+                                                break;
+                                            }
+                                        }
+                                        if let Some(s_pos) = steered {
+                                            app_state.characters[idx].world_pos = s_pos;
+                                            app_state.characters[idx].blocked_by_obstacle = false;
+                                        } else {
+                                            app_state.characters[idx].world_pos = new_pos;
+                                            app_state.characters[idx].blocked_by_obstacle = false;
+                                        }
+                                    } else if too_close_to_stationary || (blocked && moved_dist < 0.002) {
                                         // Si ferma prima di sovrapporsi a un personaggio già fermo o se bloccato
                                         app_state.characters[idx].auto_path.clear();
                                         app_state.characters[idx].blocked_by_obstacle = blocked && !too_close_to_stationary;
@@ -4515,6 +4581,22 @@ fn main() {
                                     let len_m = ch.ariadne_length_m();
                                     ui.group(|ui| {
                                         ui.horizontal(|ui| {
+                                            ui.checkbox(
+                                                &mut app_state.show_hover_wall_id,
+                                                "Muro vicino al mouse (0.5s)",
+                                            );
+                                            if app_state.show_hover_wall_id {
+                                                let txt = match hover_wall_id {
+                                                    Some(id) => format!("#{}", id),
+                                                    None => "-".to_string(),
+                                                };
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(120, 220, 255),
+                                                    txt,
+                                                );
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
                                             ui.label(
                                                 egui::RichText::new(format!("● {}", ch.name))
                                                     .strong()
@@ -5010,6 +5092,22 @@ fn main() {
                                             );
                                         }
                                         ui.horizontal(|ui| {
+                                            ui.checkbox(
+                                                &mut app_state.show_hover_wall_id,
+                                                "Muro vicino al mouse (0.5s)",
+                                            );
+                                            if app_state.show_hover_wall_id {
+                                                let txt = match hover_wall_id {
+                                                    Some(id) => format!("#{}", id),
+                                                    None => "-".to_string(),
+                                                };
+                                                ui.colored_label(
+                                                    egui::Color32::from_rgb(120, 220, 255),
+                                                    txt,
+                                                );
+                                            }
+                                        });
+                                        ui.horizontal(|ui| {
                                             ui.label(
                                                 egui::RichText::new("Muro #:")
                                                     .size(18.0),
@@ -5425,6 +5523,72 @@ fn main() {
 
                                 // Zoom con la rotellina quando il cursore è sopra la vista 3D GPU
                                 if vp_resp.hovered() {
+                                    if app_state.show_hover_wall_id
+                                        && last_hover_wall_check.elapsed().as_secs_f32() >= 0.5
+                                    {
+                                        last_hover_wall_check = std::time::Instant::now();
+                                        if let Some(m_pos) = ctx.input(|i| i.pointer.hover_pos()) {
+                                            let r = vp_resp.rect;
+                                            let nx = ((m_pos.x - r.min.x) / r.width().max(1.0)) * 2.0 - 1.0;
+                                            let ny = 1.0 - ((m_pos.y - r.min.y) / r.height().max(1.0)) * 2.0;
+                                            let aspect = (r.width() / r.height().max(1.0)).max(0.1);
+                                            let proj = glam::Mat4::perspective_rh(
+                                                45.0_f32.to_radians(),
+                                                aspect,
+                                                0.1,
+                                                600.0,
+                                            );
+                                            let cam_target = glam::Vec3::from_array(app_state.cam_pan_offset);
+                                            let cam_pos = cam_target
+                                                + glam::Vec3::new(
+                                                    app_state.cam_dist
+                                                        * app_state.cam_pitch.cos()
+                                                        * app_state.cam_yaw.sin(),
+                                                    app_state.cam_dist * app_state.cam_pitch.sin(),
+                                                    app_state.cam_dist
+                                                        * app_state.cam_pitch.cos()
+                                                        * app_state.cam_yaw.cos(),
+                                                );
+                                            let cam_up = glam::Vec3::new(
+                                                -app_state.cam_pitch.sin() * app_state.cam_yaw.sin(),
+                                                app_state.cam_pitch.cos(),
+                                                -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
+                                            )
+                                            .normalize_or_zero();
+                                            let view = glam::Mat4::look_at_rh(
+                                                cam_pos,
+                                                cam_target,
+                                                cam_up,
+                                            );
+                                            let inv_vp = (proj * view).inverse();
+                                            let p_near = inv_vp.project_point3(glam::Vec3::new(nx, ny, 0.0));
+                                            let p_far = inv_vp.project_point3(glam::Vec3::new(nx, ny, 1.0));
+                                            let dir = (p_far - p_near).normalize_or_zero();
+                                            if dir.y.abs() > 1e-4 {
+                                                let t = (0.0 - p_near.y) / dir.y;
+                                                if t > 0.0 {
+                                                    let hit = p_near + dir * t;
+                                                    let ref_pos = app_state.reference_world_pos();
+                                                    let wx = hit.x as f64 + ref_pos.0;
+                                                    let wz = hit.z as f64 + ref_pos.1;
+                                                    hover_wall_id = app_state
+                                                        .maze
+                                                        .walls
+                                                        .iter()
+                                                        .min_by(|a, b| {
+                                                            let ax = (a.min_x + a.max_x) * 0.5 - wx;
+                                                            let az = (a.min_z + a.max_z) * 0.5 - wz;
+                                                            let bx = (b.min_x + b.max_x) * 0.5 - wx;
+                                                            let bz = (b.min_z + b.max_z) * 0.5 - wz;
+                                                            (ax * ax + az * az)
+                                                                .partial_cmp(&(bx * bx + bz * bz))
+                                                                .unwrap_or(std::cmp::Ordering::Equal)
+                                                        })
+                                                        .map(|w| w.wall_id);
+                                                }
+                                            }
+                                        }
+                                    }
                                     let scroll_y =
                                         ctx.input(|i| i.smooth_scroll_delta.y);
                                     if scroll_y.abs() > 0.01 {
