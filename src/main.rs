@@ -236,6 +236,16 @@ fn default_goto_wall_win() -> FloatingWinRect {
 
 impl Default for AppState {
     fn default() -> Self {
+        if let Ok(state) = serde_json::from_str::<AppState>(include_str!("default_app_state.json"))
+        {
+            return state;
+        }
+        Self::hardcoded_default()
+    }
+}
+
+impl AppState {
+    fn hardcoded_default() -> Self {
         Self {
             main_window_pos: Some([1036, 295]),
             main_window_size: [1638.0, 1084.0],
