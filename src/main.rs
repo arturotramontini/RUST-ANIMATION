@@ -250,11 +250,17 @@ fn default_goto_wall_win() -> FloatingWinRect {
 
 impl Default for AppState {
     fn default() -> Self {
-        if let Ok(state) = serde_json::from_str::<AppState>(include_str!("default_app_state.json"))
-        {
-            return state;
+        use std::cell::Cell;
+        thread_local! {
+            static IN_DEFAULT: Cell<bool> = const { Cell::new(false) };
         }
-        Self::hardcoded_default()
+        if IN_DEFAULT.with(|f| f.replace(true)) {
+            return Self::hardcoded_default();
+        }
+        let res = serde_json::from_str::<AppState>(include_str!("default_app_state.json"))
+            .unwrap_or_else(|_| Self::hardcoded_default());
+        IN_DEFAULT.with(|f| f.set(false));
+        res
     }
 }
 
@@ -505,12 +511,12 @@ impl AppState {
         self.cam_pan_offset = [0.0, 0.0, 0.0];
     }
 
-    pub fn load_or_default() -> Self {
+    pub fn load_or_default() -> Box<Self> {
         let path_buf = app_data_dir().join(STATE_FILE_PATH);
         let path = path_buf.as_path();
         if path.exists() {
             match std::fs::read_to_string(path) {
-                Ok(json) => match serde_json::from_str::<AppState>(&json) {
+                Ok(json) => match serde_json::from_str::<Box<AppState>>(&json) {
                     Ok(mut state) => {
                         if state.characters.len() < 3 {
                             state.characters = Self::default().characters;
@@ -558,7 +564,7 @@ impl AppState {
                 }
             }
         }
-        let mut state = Self::default();
+        let mut state = Box::new(Self::default());
         let saves_dir = app_data_dir().join("saves");
         let saves_empty = std::fs::read_dir(&saves_dir)
             .map(|mut d| d.next().is_none())
@@ -4251,7 +4257,7 @@ fn main() {
                                         let dir = app_data_dir();
                                         let _ = std::fs::remove_file(dir.join(STATE_FILE_PATH));
                                         let _ = std::fs::remove_dir_all(dir.join("saves"));
-                                        app_state = AppState::default();
+                                        *app_state = AppState::default();
                                         app_state.save_to_file();
                                         app_state.save_to_named_file();
                                     }
