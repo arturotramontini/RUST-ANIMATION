@@ -214,11 +214,11 @@ fn build_markdown_report(app_state: &AppState) -> String {
         "Giocatore",
         "Passi fatti",
         "Passi disponibili",
-        "Valore +/-",
+        "+/-",
         "Durata Mossa",
-        "Muro Visitato",
+        "Muro",
         "Tipo Quadro",
-        "Valore Quadro",
+        "Valore",
         "Totale",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
@@ -347,11 +347,11 @@ fn build_html_report(app_state: &AppState) -> String {
         "Giocatore",
         "Passi fatti",
         "Passi disponibili",
-        "Valore +/-",
+        "+/-",
         "Durata Mossa",
-        "Muro Visitato",
+        "Muro",
         "Tipo Quadro",
-        "Valore Quadro",
+        "Valore",
         "Totale",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
@@ -4238,11 +4238,7 @@ fn main() {
                                                                 p.value
                                                             ));
                                                         }
-                                                        report_painting_value = if p.kind == crate::maze::PaintingKind::Vortex {
-                                                            format!("-{}", p.value)
-                                                        } else {
-                                                            format!("+{}", p.value)
-                                                        };
+                                                        report_painting_value = p.value.to_string();
                                                     } else {
                                                         let owner_num = p.owner_player_idx.map(|o| o + 1).unwrap_or(0);
                                                         app_state.last_turn_event = Some(format!(
@@ -4321,7 +4317,7 @@ fn main() {
                                                             total_value,
                                                             path_steps: app_state.characters[idx].steps_taken,
                                                             duration_secs,
-                                                            wall_visited: format!("Muro #{}", wall_id),
+                                                            wall_visited: format!("{}", wall_id),
                                                             painting_type: report_painting_type.clone(),
                                                             painting_value: report_painting_value.clone(),
                                                             gamble_outcome: report_gamble.clone(),
@@ -5493,6 +5489,13 @@ fn main() {
                                         )
                                         .desired_width(82.0),
                                     );
+                                    ui.label("Sferette:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(
+                                            &mut app_state.maze.sphere_color_hex,
+                                        )
+                                        .desired_width(82.0),
+                                    );
                                 });
                                 ui.horizontal(|ui| {
                                     if ui.button("🔨 Demolisci Muro [X]").clicked()
@@ -5826,6 +5829,17 @@ fn main() {
                                         } else {
                                             let start_pos = app_state.reference_world_pos();
                                             let new_seed = app_state.maze.seed.wrapping_add(1);
+                                            // Associa casualmente Uomo/Donna a Giocatore 1 e Giocatore 2
+                                            if app_state.characters.len() >= 2 {
+                                                let nanos = std::time::SystemTime::now()
+                                                    .duration_since(std::time::UNIX_EPOCH)
+                                                    .map(|d| d.subsec_nanos())
+                                                    .unwrap_or(0);
+                                                if (nanos & 1) == 1 {
+                                                    app_state.characters.swap(0, 1);
+                                                    skeletons.swap(0, 1);
+                                                }
+                                            }
                                             // Allinea i personaggi nel corridoio di partenza rivolti a Nord (+Z, heading = 0)
                                             for ch in &mut app_state.characters {
                                                 ch.heading_yaw = 0.0;
@@ -6189,7 +6203,11 @@ fn main() {
                                         .map(|p| (p.id, p.wall_id, p.value))
                                         .collect();
                                     let total_val: u32 = owned.iter().map(|(_, _, v)| *v).sum();
-                                    let win_title = format!("👤 Giocatore {}", idx + 1);
+                                    let win_title = format!(
+                                        "👤 Giocatore {} ({})",
+                                        idx + 1,
+                                        app_state.characters[idx].name
+                                    );
                                     if let Some(win_resp) = egui::Window::new(win_title)
                                         .default_pos(app_state.player_wins[idx].pos)
                                         .default_size(app_state.player_wins[idx].size)
@@ -6330,7 +6348,25 @@ fn main() {
                                                     ref_world_pos.1 + hit_rel.z as f64,
                                                 );
 
-                                                let mut marker_pos = None;
+                                                let inside_maze = if app_state.maze.walls.is_empty() {
+                                                    true
+                                                } else {
+                                                    let (mut min_x, mut max_x) = (f64::INFINITY, f64::NEG_INFINITY);
+                                                    let (mut min_z, mut max_z) = (f64::INFINITY, f64::NEG_INFINITY);
+                                                    for w in &app_state.maze.walls {
+                                                        min_x = min_x.min(w.min_x);
+                                                        max_x = max_x.max(w.max_x);
+                                                        min_z = min_z.min(w.min_z);
+                                                        max_z = max_z.max(w.max_z);
+                                                    }
+                                                    world_target.0 >= min_x
+                                                        && world_target.0 <= max_x
+                                                        && world_target.1 >= min_z
+                                                        && world_target.1 <= max_z
+                                                };
+
+                                                if inside_maze {
+                                                    let mut marker_pos = None;
                                                 for idx in 0..app_state.characters.len() {
                                                     let is_turn_player = idx == app_state.current_turn_player_idx;
                                                     let is_dog = app_state.characters[idx].kind == CharacterKind::Dog;
@@ -6358,7 +6394,8 @@ fn main() {
                                                     app_state.characters[idx].auto_path =
                                                         waypoints.into();
                                                 }
-                                                app_state.click_move_marker = marker_pos;
+                                                    app_state.click_move_marker = marker_pos;
+                                                }
                                             }
                                         }
                                     }
@@ -6589,10 +6626,25 @@ fn main() {
                                                     .map(|d| d.as_nanos() as u64)
                                                     .unwrap_or(98765))
                                                     ^ (app_state.maze.seed.wrapping_mul(6364136223846793005));
+                                                if app_state.characters.len() >= 2 && (new_seed & 1) == 1 {
+                                                    app_state.characters.swap(0, 1);
+                                                    skeletons.swap(0, 1);
+                                                }
                                                 let start_pos = app_state.reference_world_pos();
                                                 app_state.origin_pos = start_pos;
                                                 app_state.origin_is_set = true;
                                                 app_state.maze.generate(start_pos, new_seed);
+                                                for ch in &mut app_state.characters {
+                                                    ch.heading_yaw = 0.0;
+                                                    ch.world_pos = (
+                                                        start_pos.0 + ch.default_offset.0,
+                                                        start_pos.1 + ch.default_offset.1,
+                                                    );
+                                                    ch.blocked_by_obstacle = false;
+                                                    ch.ariadne_trail = vec![ch.world_pos];
+                                                    ch.auto_path.clear();
+                                                }
+                                                app_state.pebbles.clear();
                                                 app_state.set_top_down_maze_view(
                                                     gpu_viewport.width,
                                                     gpu_viewport.height,

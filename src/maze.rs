@@ -327,6 +327,8 @@ pub struct HedgeMaze {
     /// Colore barra superiore porte/muri abbattibili in formato #RRGGBBAA
     #[serde(default = "default_bar_color_hex")]
     pub bar_color_hex: String,
+    #[serde(default = "default_sphere_color_hex")]
+    pub sphere_color_hex: String,
     /// Colore tappeto stanze in formato #RRGGBBAA
     #[serde(default = "default_carpet_color_hex")]
     pub carpet_color_hex: String,
@@ -340,6 +342,10 @@ pub struct HedgeMaze {
 
 fn default_bar_color_hex() -> String {
     "#297AF5FF".to_string()
+}
+
+fn default_sphere_color_hex() -> String {
+    "#0F248CFF".to_string()
 }
 
 fn default_carpet_color_hex() -> String {
@@ -390,6 +396,7 @@ impl Default for HedgeMaze {
             visited_walls: Vec::new(),
             keys_collected: 0,
             bar_color_hex: default_bar_color_hex(),
+            sphere_color_hex: default_sphere_color_hex(),
             carpet_color_hex: default_carpet_color_hex(),
             highlighted_wall_id: None,
             wall_undo_stack: Vec::new(),
@@ -2295,7 +2302,7 @@ impl HedgeMaze {
                             out_segments.push(GpuSegmentInstance {
                                 start_and_radius: [cx_w, WALL_HEIGHT_M + 0.16, cz_w, 0.16],
                                 end_and_thickness: [cx_w, WALL_HEIGHT_M + 0.162, cz_w, 0.16],
-                                color: [0.06, 0.14, 0.55, 1.0],
+                                color: Self::parse_hex_rgba(&self.sphere_color_hex, [0.06, 0.14, 0.55, 1.0]),
                             });
                         }
                     }
@@ -3008,7 +3015,7 @@ impl HedgeMaze {
                             out_segments.push(GpuSegmentInstance {
                                 start_and_radius: [cx_w, y1 + 0.16, cz_w, 0.16],
                                 end_and_thickness: [cx_w, y1 + 0.162, cz_w, 0.16],
-                                color: [0.06, 0.14, 0.55, 1.0],
+                                color: Self::parse_hex_rgba(&self.sphere_color_hex, [0.06, 0.14, 0.55, 1.0]),
                             });
                         }
                         if revealed && face_len >= 1.5 && y1 >= 1.65 {
