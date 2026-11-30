@@ -134,7 +134,327 @@ pub struct CameraViewState {
     pub cam_centered_on_maze: bool,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct MoveReportEntry {
+    pub timestamp: String,
+    pub player: String,
+    pub total_steps_coins: u32,
+    pub delta: i64,
+    pub path_steps: u32,
+    pub duration_secs: f32,
+    pub wall_visited: String,
+    pub painting_type: String,
+    pub gamble_outcome: String,
+    pub bonus_penalty: String,
+    pub notes: String,
+}
+
+fn format_timestamp_now() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    // Conversione semplice UTC -> YYYY-MM-DD HH:MM:SS
+    let days = (secs / 86400) as i64;
+    let rem = secs % 86400;
+    let hour = rem / 3600;
+    let min = (rem % 3600) / 60;
+    let sec = rem % 60;
+    // Algoritmo civile da giorni Unix (1970-01-01)
+    let z = days + 719468;
+    let era = if z >= 0 { z } else { z - 146096 } / 146097;
+    let doe = (z - era * 146097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = (yoe as i64) + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, m, d, hour, min, sec)
+}
+
+fn build_markdown_report(app_state: &AppState) -> String {
+    let mut md = String::new();
+    md.push_str("# Report Partita Labirinto\n\n");
+    md.push_str("## Informazioni Comuni\n");
+    md.push_str(&format!("- **Data esportazione (UTC):** {}\n", format_timestamp_now()));
+    md.push_str(&format!(
+        "- **Labirinto:** `{}` | Dimensioni: `{} x {}` | Muri: `{}` | Quadri: `{}`\n",
+        app_state.save_name,
+        app_state.maze.cols,
+        app_state.maze.rows,
+        app_state.maze.walls.len(),
+        app_state.maze.paintings.len()
+    ));
+    let players_summary: Vec<String> = app_state
+        .characters
+        .iter()
+        .filter(|c| c.visible)
+        .map(|c| {
+            if c.nickname.trim().is_empty() {
+                format!("{} (`{}` passi)", c.name, c.steps_available)
+            } else {
+                format!("{} [{}] (`{}` passi)", c.name, c.nickname.trim(), c.steps_available)
+            }
+        })
+        .collect();
+    md.push_str(&format!("- **Giocatori:** {}\n\n", players_summary.join(", ")));
+
+    md.push_str("## Storico delle Mosse\n\n");
+    let headers = [
+        "Data/Ora",
+        "Giocatore",
+        "Totale Passi/Soldi",
+        "Acquisizione/Perdita",
+        "Passi Percorso",
+        "Durata Mossa",
+        "Muro Visitato",
+        "Tipo Quadro",
+        "Azzardo Quadro (+/-)",
+        "Bonus / Penalità",
+        "Note / Evento",
+    ];
+    let mut rows: Vec<[String; 11]> = Vec::with_capacity(app_state.move_history.len());
+    for entry in app_state.move_history.iter().rev() {
+        let delta_str = if entry.delta > 0 {
+            format!("+{}", entry.delta)
+        } else {
+            format!("{}", entry.delta)
+        };
+        let notes_clean = entry.notes.replace('|', "/").replace('\n', " ");
+        rows.push([
+            entry.timestamp.clone(),
+            entry.player.clone(),
+            entry.total_steps_coins.to_string(),
+            delta_str,
+            entry.path_steps.to_string(),
+            format!("{:.1} s", entry.duration_secs),
+            entry.wall_visited.clone(),
+            entry.painting_type.clone(),
+            entry.gamble_outcome.clone(),
+            entry.bonus_penalty.clone(),
+            notes_clean,
+        ]);
+    }
+
+    let mut widths: [usize; 11] = headers.map(|h| h.chars().count().max(3));
+    for row in &rows {
+        for (i, cell) in row.iter().enumerate() {
+            widths[i] = widths[i].max(cell.chars().count());
+        }
+    }
+
+    let format_row = |cells: &[&str; 11]| -> String {
+        let mut line = String::from("|");
+        for (i, cell) in cells.iter().enumerate() {
+            let len = cell.chars().count();
+            let pad = widths[i].saturating_sub(len);
+            line.push(' ');
+            line.push_str(cell);
+            for _ in 0..pad {
+                line.push(' ');
+            }
+            line.push_str(" |");
+        }
+        line.push('\n');
+        line
+    };
+
+    md.push_str(&format_row(&headers));
+    let mut sep_line = String::from("|");
+    for w in widths {
+        sep_line.push(' ');
+        for _ in 0..w {
+            sep_line.push('-');
+        }
+        sep_line.push_str(" |");
+    }
+    sep_line.push('\n');
+    md.push_str(&sep_line);
+
+    for row in &rows {
+        let refs: [&str; 11] = [
+            &row[0], &row[1], &row[2], &row[3], &row[4], &row[5], &row[6], &row[7], &row[8],
+            &row[9], &row[10],
+        ];
+        md.push_str(&format_row(&refs));
+    }
+    md
+}
+
+fn build_html_report(app_state: &AppState) -> String {
+    let mut html = String::new();
+    html.push_str("<!DOCTYPE html>\n<html lang=\"it\">\n<head>\n<meta charset=\"utf-8\">\n");
+    html.push_str("<title>Report Partita Labirinto</title>\n<style>\n");
+    html.push_str("body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 24px; background: #fafafa; color: #222; }\n");
+    html.push_str("table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }\n");
+    html.push_str("th, td { border: 1px solid #d0d7de; padding: 6px 10px; text-align: left; }\n");
+    html.push_str("th { background: #24292f; color: #fff; position: sticky; top: 0; }\n");
+    html.push_str("tr.uomo { background-color: #e8f4fd; color: #0d2b45; }\n");
+    html.push_str("tr.donna { background-color: #fce8f3; color: #450d2b; }\n");
+    html.push_str("tr.altro { background-color: #f6f8fa; color: #24292f; }\n");
+    html.push_str("</style>\n</head>\n<body>\n");
+    html.push_str("<h1>Report Partita Labirinto</h1>\n");
+    html.push_str(&format!(
+        "<p><strong>Labirinto:</strong> {} | <strong>Dimensioni:</strong> {} x {} | <strong>Muri:</strong> {} | <strong>Quadri:</strong> {} | <strong>Aggiornato (UTC):</strong> {}</p>\n",
+        app_state.save_name,
+        app_state.maze.cols,
+        app_state.maze.rows,
+        app_state.maze.walls.len(),
+        app_state.maze.paintings.len(),
+        format_timestamp_now()
+    ));
+    html.push_str("<table>\n<thead><tr>");
+    for h in [
+        "Data/Ora",
+        "Giocatore",
+        "Totale Passi/Soldi",
+        "Acquisizione/Perdita",
+        "Passi Percorso",
+        "Durata Mossa",
+        "Muro Visitato",
+        "Tipo Quadro",
+        "Azzardo Quadro (+/-)",
+        "Bonus / Penalità",
+        "Note / Evento",
+    ] {
+        html.push_str(&format!("<th>{}</th>", h));
+    }
+    html.push_str("</tr></thead>\n<tbody>\n");
+    for entry in app_state.move_history.iter().rev() {
+        let lower = entry.player.to_lowercase();
+        let row_class = if lower.contains("donna") {
+            "donna"
+        } else if lower.contains("uomo") {
+            "uomo"
+        } else {
+            "altro"
+        };
+        let delta_str = if entry.delta > 0 {
+            format!("+{}", entry.delta)
+        } else {
+            format!("{}", entry.delta)
+        };
+        let esc = |s: &str| {
+            s.replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;")
+        };
+        html.push_str(&format!(
+            "<tr class=\"{}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:.1} s</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            row_class,
+            esc(&entry.timestamp),
+            esc(&entry.player),
+            entry.total_steps_coins,
+            delta_str,
+            entry.path_steps,
+            entry.duration_secs,
+            esc(&entry.wall_visited),
+            esc(&entry.painting_type),
+            esc(&entry.gamble_outcome),
+            esc(&entry.bonus_penalty),
+            esc(&entry.notes)
+        ));
+    }
+    html.push_str("</tbody>\n</table>\n</body>\n</html>\n");
+    html
+}
+
+fn write_live_markdown_report(app_state: &AppState) {
+    let safe_name = if app_state.save_name.trim().is_empty() {
+        "labirinto"
+    } else {
+        app_state.save_name.trim()
+    };
+    let default_dir = std::env::var("HOME")
+        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let live_md_path = default_dir.join(format!("report_{}.md", safe_name));
+    let md = build_markdown_report(app_state);
+    let _ = std::fs::write(&live_md_path, md);
+
+    let live_html_path = default_dir.join(format!("report_{}.html", safe_name));
+    let html = build_html_report(app_state);
+    let _ = std::fs::write(&live_html_path, html);
+}
+
+fn export_markdown_report(app_state: &AppState) -> Result<Option<std::path::PathBuf>, String> {
+    let md = build_markdown_report(app_state);
+
+    let safe_name = if app_state.save_name.trim().is_empty() {
+        "labirinto"
+    } else {
+        app_state.save_name.trim()
+    };
+
+    let unique_path = |base_path: std::path::PathBuf| -> std::path::PathBuf {
+        if !base_path.exists() {
+            return base_path;
+        }
+        let parent = base_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let stem = base_path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("report");
+        let ext = base_path
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or("md");
+        let mut idx = 1usize;
+        loop {
+            let candidate = parent.join(format!("{}_{}.{}", stem, idx, ext));
+            if !candidate.exists() {
+                return candidate;
+            }
+            idx += 1;
+        }
+    };
+
+    let default_dir = std::env::var("HOME")
+        .map(|h| std::path::PathBuf::from(h).join("Downloads"))
+        .unwrap_or_else(|_| std::path::PathBuf::from("."));
+    let default_path = unique_path(default_dir.join(format!("report_{}.md", safe_name)));
+    let default_filename = default_path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("report.md");
+
+    let script = format!(
+        "POSIX path of (choose file name with prompt \"Esporta Report Labirinto\" default location (path to downloads folder) default name \"{}\")",
+        default_filename.replace('"', "\\\"")
+    );
+    let output = std::process::Command::new("osascript")
+        .arg("-e")
+        .arg(&script)
+        .output()
+        .map_err(|e| format!("Impossibile aprire Finder: {}", e))?;
+
+    if !output.status.success() {
+        // L'utente ha premuto Annulla nel dialogo del Finder
+        return Ok(None);
+    }
+
+    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if chosen.is_empty() {
+        return Ok(None);
+    }
+    let path = unique_path(std::path::PathBuf::from(chosen));
+    std::fs::write(&path, &md).map_err(|e| format!("Errore scrittura report: {}", e))?;
+
+    // Scrive/sovrascrive anche il file base senza suffisso nella stessa cartella per l'aggiornamento live nell'editor
+    if let Some(parent) = path.parent() {
+        let live_path = parent.join(format!("report_{}.md", safe_name));
+        if live_path != path {
+            let _ = std::fs::write(&live_path, &md);
+        }
+    }
+
+    Ok(Some(path))
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct AppState {
     pub main_window_pos: Option<[i32; 2]>,
@@ -230,6 +550,9 @@ pub struct AppState {
     /// Cambio turno ritardato (prossimo giocatore, secondi rimanenti) dopo aver raggiunto il muro
     #[serde(skip)]
     pub pending_turn_switch: Option<(usize, f32)>,
+    /// Storico delle mosse per il report Markdown
+    #[serde(skip)]
+    pub move_history: Vec<MoveReportEntry>,
 }
 
 fn default_save_name() -> String {
@@ -421,6 +744,7 @@ impl AppState {
             last_turn_event: None,
             focus_goto_wall: false,
             pending_turn_switch: None,
+            move_history: Vec::new(),
         }
     }
 }
@@ -3188,6 +3512,7 @@ fn main() {
     let mut last_hover_wall_check = std::time::Instant::now();
     let mut pending_turn_switch: Option<(usize, std::time::Instant)> = None;
     let mut special_painting_toast: Option<(String, std::time::Instant)> = None;
+    let mut last_move_instant = std::time::Instant::now();
     let mut auto_path_paused = false;
     let mut goto_wall_has_focus = false;
     let mut prev_active_player_idx = match app_state.active_target {
@@ -3725,6 +4050,10 @@ fn main() {
                                                         }
                                                     })
                                                     .sum();
+                                                let steps_before = app_state.characters[idx].steps_available;
+                                                let mut report_painting_type = "-".to_string();
+                                                let mut report_gamble = "N/A".to_string();
+                                                let mut report_bonus = "-".to_string();
                                                 if let Some(p) = app_state
                                                     .maze
                                                     .paintings
@@ -3737,6 +4066,15 @@ fn main() {
                                                             && p.kind == crate::maze::PaintingKind::Treasure)
                                                             || (bet == Some('-')
                                                                 && p.kind == crate::maze::PaintingKind::Vortex);
+                                                        report_painting_type = match p.kind {
+                                                            crate::maze::PaintingKind::Normal => "Normale".to_string(),
+                                                            crate::maze::PaintingKind::Treasure => "Speciale (Tesoro)".to_string(),
+                                                            crate::maze::PaintingKind::Vortex => "Speciale (Vortice)".to_string(),
+                                                        };
+                                                        report_gamble = match bet {
+                                                            Some(c) => format!("{} ({})", c, if bet_won { "Vinto" } else { "Perso" }),
+                                                            None => "N/A".to_string(),
+                                                        };
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
                                                         let is_special = p.kind != crate::maze::PaintingKind::Normal;
@@ -3836,7 +4174,42 @@ fn main() {
                                                         "Muro #{}: nessun quadro nascosto (-10 passi).",
                                                         wall_id
                                                     ));
+                                                    report_bonus = "-10 passi".to_string();
                                                 }
+                                                let steps_after = app_state.characters[idx].steps_available;
+                                                let delta = steps_after as i64 - steps_before as i64;
+                                                if report_bonus == "-" && delta != 0 {
+                                                    report_bonus = if delta > 0 {
+                                                        format!("+{} passi", delta)
+                                                    } else {
+                                                        format!("{} passi", delta)
+                                                    };
+                                                }
+                                                let player_label = if app_state.characters[idx].nickname.trim().is_empty() {
+                                                    app_state.characters[idx].name.clone()
+                                                } else {
+                                                    format!(
+                                                        "{} ({})",
+                                                        app_state.characters[idx].name,
+                                                        app_state.characters[idx].nickname.trim()
+                                                    )
+                                                };
+                                                let duration_secs = last_move_instant.elapsed().as_secs_f32();
+                                                last_move_instant = std::time::Instant::now();
+                                                app_state.move_history.push(MoveReportEntry {
+                                                    timestamp: format_timestamp_now(),
+                                                    player: player_label,
+                                                    total_steps_coins: steps_after,
+                                                    delta,
+                                                    path_steps: app_state.characters[idx].steps_taken,
+                                                    duration_secs,
+                                                    wall_visited: format!("Muro #{}", wall_id),
+                                                    painting_type: report_painting_type,
+                                                    gamble_outcome: report_gamble,
+                                                    bonus_penalty: report_bonus,
+                                                    notes: app_state.last_turn_event.clone().unwrap_or_default(),
+                                                });
+                                                write_live_markdown_report(&app_state);
                                                 // Passa il turno al giocatore umano successivo visibile dopo 2 secondi
                                                 let len = app_state.characters.len();
                                                 if len > 0 {
@@ -4590,6 +4963,23 @@ fn main() {
                                 ui.horizontal(|ui| {
                                     if ui.button("💾 Salva Stato JSON").clicked() {
                                         app_state.save_to_file();
+                                    }
+                                    if ui.button("📄 Esporta Report (.md)").clicked() {
+                                        match export_markdown_report(&app_state) {
+                                            Ok(Some(path)) => {
+                                                app_state.save_status_msg = Some(format!(
+                                                    "Report salvato: {}",
+                                                    path.display()
+                                                ));
+                                            }
+                                            Ok(None) => {
+                                                app_state.save_status_msg =
+                                                    Some("Esportazione annullata.".to_string());
+                                            }
+                                            Err(err) => {
+                                                app_state.save_status_msg = Some(err);
+                                            }
+                                        }
                                     }
                                     if ui
                                         .button("🔄 Reset 1° Avvio")
