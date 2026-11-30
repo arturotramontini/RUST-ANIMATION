@@ -257,6 +257,8 @@ pub struct HedgeMaze {
     /// Se mostrare i contorni (spigoli) dei muri di siepe
     #[serde(default = "default_true_bool")]
     pub show_wall_outlines: bool,
+    #[serde(default = "default_true_maze")]
+    pub show_special_spheres: bool,
     /// Se mostrare la traccia luminosa suggerita verso l'uscita (pulsante ON/OFF per pigri :) )
     #[serde(default)]
     pub show_exit_hint: bool,
@@ -352,11 +354,16 @@ fn default_true_bool() -> bool {
     true
 }
 
+fn default_true_maze() -> bool {
+    true
+}
+
 impl Default for HedgeMaze {
     fn default() -> Self {
         let mut m = Self {
             enabled: true,
             show_wall_outlines: true,
+            show_special_spheres: true,
             show_exit_hint: false,
             show_direction_exit_aid: true,
             requested_width_ew_m: 100.0,
@@ -2279,6 +2286,21 @@ impl HedgeMaze {
         out_solids: &mut Vec<SolidVertex>,
     ) {
         if !self.enabled {
+            if self.show_special_spheres {
+                for p in &self.paintings {
+                    if !p.revealed && p.kind != PaintingKind::Normal {
+                        if let Some(w) = self.walls.iter().find(|w| w.wall_id == p.wall_id) {
+                            let cx_w = ((w.min_x + w.max_x) * 0.5 - ref_world_pos.0) as f32;
+                            let cz_w = ((w.min_z + w.max_z) * 0.5 - ref_world_pos.1) as f32;
+                            out_segments.push(GpuSegmentInstance {
+                                start_and_radius: [cx_w, WALL_HEIGHT_M + 0.16, cz_w, 0.16],
+                                end_and_thickness: [cx_w, WALL_HEIGHT_M + 0.162, cz_w, 0.16],
+                                color: [0.06, 0.14, 0.55, 1.0],
+                            });
+                        }
+                    }
+                }
+            }
             return;
         }
 
@@ -2979,7 +3001,7 @@ impl HedgeMaze {
                     if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) =
                         painting_entry
                     {
-                        if !revealed && paint_kind != PaintingKind::Normal {
+                        if self.show_special_spheres && !revealed && paint_kind != PaintingKind::Normal {
                             // Sfera viola discreta (32 cm) appoggiata al centro del bordo superiore del muro
                             let cx_w = ((x0 + x1) * 0.5) as f32;
                             let cz_w = ((z0 + z1) * 0.5) as f32;

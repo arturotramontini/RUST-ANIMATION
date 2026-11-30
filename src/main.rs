@@ -137,9 +137,11 @@ pub struct CameraViewState {
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct MoveReportEntry {
     pub timestamp: String,
+    pub is_active_mover: bool,
     pub player: String,
     pub total_steps_coins: u32,
     pub delta: i64,
+    pub total_value: i64,
     pub path_steps: u32,
     pub duration_secs: f32,
     pub wall_visited: String,
@@ -148,6 +150,8 @@ pub struct MoveReportEntry {
     pub gamble_outcome: String,
     pub bonus_penalty: String,
     pub notes: String,
+    #[serde(default)]
+    pub is_separator: bool,
 }
 
 fn format_timestamp_now() -> String {
@@ -206,20 +210,41 @@ fn build_markdown_report(app_state: &AppState) -> String {
     md.push_str("## Storico delle Mosse\n\n");
     let headers = [
         "Data/Ora",
+        "*",
         "Giocatore",
-        "Totale Passi/Soldi",
-        "Acquisizione/Perdita",
-        "Passi Percorso",
+        "Passi fatti",
+        "Passi disponibili",
+        "Valore +/-",
         "Durata Mossa",
         "Muro Visitato",
         "Tipo Quadro",
         "Valore Quadro",
+        "Totale",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
         "Note / Evento",
     ];
-    let mut rows: Vec<[String; 12]> = Vec::with_capacity(app_state.move_history.len());
+    let mut rows: Vec<[String; 14]> = Vec::with_capacity(app_state.move_history.len());
     for entry in app_state.move_history.iter().rev() {
+        if entry.is_separator {
+            rows.push([
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ]);
+            continue;
+        }
         let delta_str = if entry.delta > 0 {
             format!("+{}", entry.delta)
         } else {
@@ -228,28 +253,34 @@ fn build_markdown_report(app_state: &AppState) -> String {
         let notes_clean = entry.notes.replace('|', "/").replace('\n', " ");
         rows.push([
             entry.timestamp.clone(),
+            if entry.is_active_mover {
+                "*".to_string()
+            } else {
+                " ".to_string()
+            },
             entry.player.clone(),
+            entry.path_steps.to_string(),
             entry.total_steps_coins.to_string(),
             delta_str,
-            entry.path_steps.to_string(),
             format!("{:.1} s", entry.duration_secs),
             entry.wall_visited.clone(),
             entry.painting_type.clone(),
             entry.painting_value.clone(),
+            entry.total_value.to_string(),
             entry.gamble_outcome.clone(),
             entry.bonus_penalty.clone(),
             notes_clean,
         ]);
     }
 
-    let mut widths: [usize; 12] = headers.map(|h| h.chars().count().max(3));
+    let mut widths: [usize; 14] = headers.map(|h| h.chars().count().max(3));
     for row in &rows {
         for (i, cell) in row.iter().enumerate() {
             widths[i] = widths[i].max(cell.chars().count());
         }
     }
 
-    let format_row = |cells: &[&str; 12]| -> String {
+    let format_row = |cells: &[&str; 14]| -> String {
         let mut line = String::from("|");
         for (i, cell) in cells.iter().enumerate() {
             let len = cell.chars().count();
@@ -278,9 +309,9 @@ fn build_markdown_report(app_state: &AppState) -> String {
     md.push_str(&sep_line);
 
     for row in &rows {
-        let refs: [&str; 12] = [
+        let refs: [&str; 14] = [
             &row[0], &row[1], &row[2], &row[3], &row[4], &row[5], &row[6], &row[7], &row[8],
-            &row[9], &row[10], &row[11],
+            &row[9], &row[10], &row[11], &row[12], &row[13],
         ];
         md.push_str(&format_row(&refs));
     }
@@ -312,14 +343,16 @@ fn build_html_report(app_state: &AppState) -> String {
     html.push_str("<table>\n<thead><tr>");
     for h in [
         "Data/Ora",
+        "*",
         "Giocatore",
-        "Totale Passi/Soldi",
-        "Acquisizione/Perdita",
-        "Passi Percorso",
+        "Passi fatti",
+        "Passi disponibili",
+        "Valore +/-",
         "Durata Mossa",
         "Muro Visitato",
         "Tipo Quadro",
         "Valore Quadro",
+        "Totale",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
         "Note / Evento",
@@ -328,10 +361,14 @@ fn build_html_report(app_state: &AppState) -> String {
     }
     html.push_str("</tr></thead>\n<tbody>\n");
     for entry in app_state.move_history.iter().rev() {
+        if entry.is_separator {
+            html.push_str("<tr class=\"altro\"><td colspan=\"14\">&nbsp;</td></tr>\n");
+            continue;
+        }
         let lower = entry.player.to_lowercase();
-        let row_class = if lower.contains("donna") {
+        let row_class = if entry.player.starts_with('2') || lower.contains("donna") {
             "donna"
-        } else if lower.contains("uomo") {
+        } else if entry.player.starts_with('1') || lower.contains("uomo") {
             "uomo"
         } else {
             "altro"
@@ -347,17 +384,19 @@ fn build_html_report(app_state: &AppState) -> String {
                 .replace('>', "&gt;")
         };
         html.push_str(&format!(
-            "<tr class=\"{}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:.1} s</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            "<tr class=\"{}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:.1} s</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
             row_class,
             esc(&entry.timestamp),
+            if entry.is_active_mover { "*" } else { "&nbsp;" },
             esc(&entry.player),
+            entry.path_steps,
             entry.total_steps_coins,
             delta_str,
-            entry.path_steps,
             entry.duration_secs,
             esc(&entry.wall_visited),
             esc(&entry.painting_type),
             esc(&entry.painting_value),
+            entry.total_value,
             esc(&entry.gamble_outcome),
             esc(&entry.bonus_penalty),
             esc(&entry.notes)
@@ -4231,31 +4270,92 @@ fn main() {
                                                         format!("{} passi", delta)
                                                     };
                                                 }
-                                                let player_label = if app_state.characters[idx].nickname.trim().is_empty() {
-                                                    app_state.characters[idx].name.clone()
-                                                } else {
-                                                    format!(
-                                                        "{} ({})",
-                                                        app_state.characters[idx].name,
-                                                        app_state.characters[idx].nickname.trim()
-                                                    )
-                                                };
                                                 let duration_secs = last_move_instant.elapsed().as_secs_f32();
                                                 last_move_instant = std::time::Instant::now();
-                                                app_state.move_history.push(MoveReportEntry {
-                                                    timestamp: format_timestamp_now(),
-                                                    player: player_label,
-                                                    total_steps_coins: steps_after,
-                                                    delta,
-                                                    path_steps: app_state.characters[idx].steps_taken,
-                                                    duration_secs,
-                                                    wall_visited: format!("Muro #{}", wall_id),
-                                                    painting_type: report_painting_type,
-                                                    painting_value: report_painting_value,
-                                                    gamble_outcome: report_gamble,
-                                                    bonus_penalty: report_bonus,
-                                                    notes: app_state.last_turn_event.clone().unwrap_or_default(),
-                                                });
+                                                let total_value: i64 = app_state
+                                                    .maze
+                                                    .paintings
+                                                    .iter()
+                                                    .filter(|pt| pt.revealed && pt.owner_player_idx == Some(idx))
+                                                    .map(|pt| pt.value as i64)
+                                                    .sum();
+                                                let ts_now = format_timestamp_now();
+                                                if !app_state.move_history.is_empty() {
+                                                    app_state.move_history.push(MoveReportEntry {
+                                                        timestamp: String::new(),
+                                                        is_active_mover: false,
+                                                        player: String::new(),
+                                                        total_steps_coins: 0,
+                                                        delta: 0,
+                                                        total_value: 0,
+                                                        path_steps: 0,
+                                                        duration_secs: 0.0,
+                                                        wall_visited: String::new(),
+                                                        painting_type: String::new(),
+                                                        painting_value: String::new(),
+                                                        gamble_outcome: String::new(),
+                                                        bonus_penalty: String::new(),
+                                                        notes: String::new(),
+                                                        is_separator: true,
+                                                    });
+                                                }
+                                                for j in (0..app_state.characters.len()).rev() {
+                                                    if !app_state.characters[j].visible
+                                                        || app_state.characters[j].kind == CharacterKind::Dog
+                                                    {
+                                                        continue;
+                                                    }
+                                                    let nick = app_state.characters[j].nickname.trim();
+                                                    let p_label = if nick.is_empty() {
+                                                        format!("{}", j + 1)
+                                                    } else {
+                                                        format!("{}: {}", j + 1, nick)
+                                                    };
+                                                    if j == idx {
+                                                        app_state.move_history.push(MoveReportEntry {
+                                                            timestamp: ts_now.clone(),
+                                                            is_active_mover: true,
+                                                            player: p_label,
+                                                            total_steps_coins: steps_after,
+                                                            delta,
+                                                            total_value,
+                                                            path_steps: app_state.characters[idx].steps_taken,
+                                                            duration_secs,
+                                                            wall_visited: format!("Muro #{}", wall_id),
+                                                            painting_type: report_painting_type.clone(),
+                                                            painting_value: report_painting_value.clone(),
+                                                            gamble_outcome: report_gamble.clone(),
+                                                            bonus_penalty: report_bonus.clone(),
+                                                            notes: app_state.last_turn_event.clone().unwrap_or_default(),
+                                                            is_separator: false,
+                                                        });
+                                                    } else {
+                                                        let other_value: i64 = app_state
+                                                            .maze
+                                                            .paintings
+                                                            .iter()
+                                                            .filter(|pt| pt.revealed && pt.owner_player_idx == Some(j))
+                                                            .map(|pt| pt.value as i64)
+                                                            .sum();
+                                                        app_state.move_history.push(MoveReportEntry {
+                                                            timestamp: ts_now.clone(),
+                                                            is_active_mover: false,
+                                                            player: p_label,
+                                                            total_steps_coins: app_state.characters[j].steps_available,
+                                                            delta: 0,
+                                                            total_value: other_value,
+                                                            path_steps: app_state.characters[j].steps_taken,
+                                                            duration_secs: 0.0,
+                                                            wall_visited: "-".to_string(),
+                                                            painting_type: "-".to_string(),
+                                                            painting_value: "-".to_string(),
+                                                            gamble_outcome: "N/A".to_string(),
+                                                            bonus_penalty: "-".to_string(),
+                                                            notes: "Aggiornamento quote turno".to_string(),
+                                                            is_separator: false,
+                                                        });
+                                                    }
+                                                }
                                                 write_live_markdown_report(&app_state);
                                                 // Passa il turno al giocatore umano successivo visibile dopo 2 secondi
                                                 let len = app_state.characters.len();
@@ -5548,10 +5648,16 @@ fn main() {
                                         }
                                     }
                                 });
-                                ui.checkbox(
-                                    &mut app_state.maze.enabled,
-                                    "Mostra Labirinto e Blocca Ostacoli",
-                                );
+                                ui.horizontal(|ui| {
+                                    ui.checkbox(
+                                        &mut app_state.maze.enabled,
+                                        "Mostra Labirinto e Blocca Ostacoli",
+                                    );
+                                    ui.checkbox(
+                                        &mut app_state.maze.show_special_spheres,
+                                        "Speciali",
+                                    );
+                                });
                                 ui.checkbox(
                                     &mut app_state.maze.show_wall_outlines,
                                     "Mostra Contorni dei Muri di Siepe",
