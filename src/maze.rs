@@ -3026,6 +3026,36 @@ impl HedgeMaze {
                                 bg_col,
                             );
 
+                            if paint_kind == PaintingKind::Vortex {
+                                // 3 cerchi/anelli neri concentrici su sfondo bianco
+                                let r_max = p_half_w.min(p_half_h) * 0.85;
+                                let rings: [(f32, [f32; 4]); 5] = [
+                                    (r_max * 1.00, [0.05, 0.05, 0.07, 1.0]),
+                                    (r_max * 0.78, [0.96, 0.96, 0.96, 1.0]),
+                                    (r_max * 0.58, [0.05, 0.05, 0.07, 1.0]),
+                                    (r_max * 0.38, [0.96, 0.96, 0.96, 1.0]),
+                                    (r_max * 0.20, [0.05, 0.05, 0.07, 1.0]),
+                                ];
+                                for (ri, &(rr, rcol)) in rings.iter().enumerate() {
+                                    let off = 0.016 + (ri as f32) * 0.004;
+                                    let r_orig = [
+                                        f_orig[0] + f_norm[0] * off,
+                                        f_orig[1],
+                                        f_orig[2] + f_norm[2] * off,
+                                    ];
+                                    push_face_quad(
+                                        out_solids,
+                                        r_orig,
+                                        f_right,
+                                        f_norm,
+                                        p_cu - rr,
+                                        p_cv - rr,
+                                        p_cu + rr,
+                                        p_cv + rr,
+                                        rcol,
+                                    );
+                                }
+                            } else {
                             // Figura geometrica principale + dettaglio interno
                             let fig_orig = [
                                 f_orig[0] + f_norm[0] * 0.016,
@@ -3227,6 +3257,7 @@ impl HedgeMaze {
                             }
 
                             // Valore in monete (in basso a destra) e numero giocatore (in basso a sinistra)
+                            }
                             let lum = 0.2126 * paint.bg_color[0]
                                 + 0.7152 * paint.bg_color[1]
                                 + 0.0722 * paint.bg_color[2];

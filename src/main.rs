@@ -103,6 +103,8 @@ pub struct CharacterState {
     /// ID del muro scelto tramite casella di testo per la mossa di turno
     #[serde(skip)]
     pub target_wall_id: Option<usize>,
+    #[serde(default)]
+    pub target_wall_bet: Option<char>,
 }
 
 fn default_true() -> bool {
@@ -341,6 +343,7 @@ impl AppState {
                     steps_available: 20,
                     step_dist_accum: 0.0,
                     target_wall_id: None,
+                    target_wall_bet: None,
                 },
                 CharacterState {
                     name: "Donna".to_string(),
@@ -364,6 +367,7 @@ impl AppState {
                     steps_available: 20,
                     step_dist_accum: 0.0,
                     target_wall_id: None,
+                    target_wall_bet: None,
                 },
                 CharacterState {
                     name: "Cane".to_string(),
@@ -387,6 +391,7 @@ impl AppState {
                     steps_available: 20,
                     step_dist_accum: 0.0,
                     target_wall_id: None,
+                    target_wall_bet: None,
                 },
             ],
             active_target: ControlTarget::All,
@@ -2479,7 +2484,10 @@ fn main() {
 
     let event_loop = EventLoop::new().expect("Impossibile creare l'EventLoop");
     let mut win_attrs = Window::default_attributes()
-        .with_title("Rust + Metal 3D Stick-Figure Lab + egui | Tappa 1")
+        .with_title(format!(
+            "Rust + Metal 3D Stick-Figure Lab + egui | Tappa 1  -  ( v{} )",
+            env!("CARGO_PKG_VERSION")
+        ))
         .with_inner_size(LogicalSize::new(
             app_state.main_window_size[0] as f64,
             app_state.main_window_size[1] as f64,
@@ -3180,6 +3188,8 @@ fn main() {
     let mut last_hover_wall_check = std::time::Instant::now();
     let mut pending_turn_switch: Option<(usize, std::time::Instant)> = None;
     let mut special_painting_toast: Option<(String, std::time::Instant)> = None;
+    let mut auto_path_paused = false;
+    let mut goto_wall_has_focus = false;
     let mut prev_active_player_idx = match app_state.active_target {
         ControlTarget::Character(idx) => idx,
         ControlTarget::All => app_state.current_turn_player_idx,
@@ -3296,7 +3306,43 @@ fn main() {
                                 _ => {}
                             }
 
-                            if is_pressed && !egui_ctx.wants_keyboard_input() {
+                            let is_goto_wall_edit_key = matches!(
+                                code,
+                                KeyCode::Digit0
+                                    | KeyCode::Digit1
+                                    | KeyCode::Digit2
+                                    | KeyCode::Digit3
+                                    | KeyCode::Digit4
+                                    | KeyCode::Digit5
+                                    | KeyCode::Digit6
+                                    | KeyCode::Digit7
+                                    | KeyCode::Digit8
+                                    | KeyCode::Digit9
+                                    | KeyCode::Numpad0
+                                    | KeyCode::Numpad1
+                                    | KeyCode::Numpad2
+                                    | KeyCode::Numpad3
+                                    | KeyCode::Numpad4
+                                    | KeyCode::Numpad5
+                                    | KeyCode::Numpad6
+                                    | KeyCode::Numpad7
+                                    | KeyCode::Numpad8
+                                    | KeyCode::Numpad9
+                                    | KeyCode::KeyI
+                                    | KeyCode::KeyE
+                                    | KeyCode::Minus
+                                    | KeyCode::Equal
+                                    | KeyCode::NumpadAdd
+                                    | KeyCode::NumpadSubtract
+                                    | KeyCode::Backspace
+                                    | KeyCode::Delete
+                                    | KeyCode::Enter
+                                    | KeyCode::NumpadEnter
+                            );
+                            if is_pressed
+                                && (!egui_ctx.wants_keyboard_input()
+                                    || (goto_wall_has_focus && !is_goto_wall_edit_key))
+                            {
                                 match code {
                                     KeyCode::Escape => {
                                         if show_exit_confirm {
@@ -3395,15 +3441,6 @@ fn main() {
                                             }
                                         }
                                     }
-                                    KeyCode::KeyM => {
-                                        app_state.use_msaa = !app_state.use_msaa;
-                                    }
-                                    KeyCode::KeyG => {
-                                        app_state.show_grid = !app_state.show_grid;
-                                    }
-                                    KeyCode::KeyT => {
-                                        app_state.show_grass_tiles = !app_state.show_grass_tiles;
-                                    }
                                     KeyCode::KeyH => {
                                         show_help_window = !show_help_window;
                                     }
@@ -3434,7 +3471,18 @@ fn main() {
                                             app_state.cam_pan_offset = [0.0, 0.85, 0.0];
                                         }
                                     }
-                                    KeyCode::Space | KeyCode::KeyF => {
+                                    KeyCode::Space => {
+                                        let idx = app_state.current_turn_player_idx;
+                                        if idx < app_state.characters.len()
+                                            && !app_state.characters[idx].auto_path.is_empty()
+                                        {
+                                            auto_path_paused = !auto_path_paused;
+                                        } else {
+                                            let ref_pos = app_state.reference_world_pos();
+                                            let _ = app_state.maze.try_interact_near(ref_pos);
+                                        }
+                                    }
+                                    KeyCode::KeyF => {
                                         let ref_pos = app_state.reference_world_pos();
                                         let _ = app_state.maze.try_interact_near(ref_pos);
                                     }
@@ -3664,6 +3712,19 @@ fn main() {
                                                 let in_room = app_state.maze.is_in_room(
                                                     app_state.characters[idx].world_pos,
                                                 );
+                                                let cur_player_coins: i64 = app_state
+                                                    .maze
+                                                    .paintings
+                                                    .iter()
+                                                    .filter(|pt| pt.revealed && pt.owner_player_idx == Some(idx))
+                                                    .map(|pt| {
+                                                        if pt.kind == crate::maze::PaintingKind::Vortex {
+                                                            -(pt.value as i64)
+                                                        } else {
+                                                            pt.value as i64
+                                                        }
+                                                    })
+                                                    .sum();
                                                 if let Some(p) = app_state
                                                     .maze
                                                     .paintings
@@ -3671,24 +3732,33 @@ fn main() {
                                                     .find(|p| p.wall_id == wall_id)
                                                 {
                                                     if !p.revealed {
+                                                        let bet = app_state.characters[idx].target_wall_bet.take();
+                                                        let bet_won = (bet == Some('+')
+                                                            && p.kind == crate::maze::PaintingKind::Treasure)
+                                                            || (bet == Some('-')
+                                                                && p.kind == crate::maze::PaintingKind::Vortex);
                                                         p.revealed = true;
                                                         p.owner_player_idx = Some(idx);
                                                         let is_special = p.kind != crate::maze::PaintingKind::Normal;
                                                         match p.kind {
                                                             crate::maze::PaintingKind::Vortex => {
-                                                                app_state.characters[idx].steps_available =
-                                                                    app_state.characters[idx].steps_available.saturating_sub(200);
-                                                                for j in 0..app_state.characters.len() {
-                                                                    if j != idx
-                                                                        && app_state.characters[j].visible
-                                                                        && app_state.characters[j].kind != CharacterKind::Dog
-                                                                    {
-                                                                        app_state.characters[j].steps_available += 200;
-                                                                    }
+                                                                if bet_won {
+                                                                    p.kind = crate::maze::PaintingKind::Treasure;
+                                                                    p.value = 3000;
+                                                                    app_state.characters[idx].steps_available += 3000;
+                                                                } else {
+                                                                    p.value = (cur_player_coins.max(0) as u32) / 2;
+                                                                    app_state.characters[idx].steps_available =
+                                                                        app_state.min_steps_budget.max(1);
                                                                 }
                                                             }
                                                             crate::maze::PaintingKind::Treasure => {
-                                                                app_state.characters[idx].steps_available += 1000;
+                                                                if bet_won {
+                                                                    p.value += 3000;
+                                                                    app_state.characters[idx].steps_available += 4000;
+                                                                } else {
+                                                                    app_state.characters[idx].steps_available += 1000;
+                                                                }
                                                                 for j in 0..app_state.characters.len() {
                                                                     if j != idx
                                                                         && app_state.characters[j].visible
@@ -3704,11 +3774,17 @@ fn main() {
                                                             }
                                                         }
                                                         if is_special {
-                                                            let msg = if p.kind == crate::maze::PaintingKind::Vortex {
+                                                            let msg = if bet_won {
                                                                 format!(
-                                                                    "🌪️ VORTICE SUCCHIA SOLDI!\nGiocatore {}: -{} monete, -200 passi | Altri: +200 passi!",
+                                                                    "🎯 SCOMMESSA VINTA!\nGiocatore {}: +3000 monete e +3000 passi bonus!",
+                                                                    idx + 1
+                                                                )
+                                                            } else if p.kind == crate::maze::PaintingKind::Vortex {
+                                                                format!(
+                                                                    "🌪️ VORTICE SUCCHIA SOLDI!\nGiocatore {}: -{} monete (metà!), passi resettati a {}!",
                                                                     idx + 1,
-                                                                    p.value
+                                                                    p.value,
+                                                                    app_state.characters[idx].steps_available
                                                                 )
                                                             } else {
                                                                 format!(
@@ -4507,10 +4583,7 @@ fn main() {
                                         &mut app_state.render_opts.show_ponytail,
                                         "Coda Donna [P]",
                                     );
-                                    ui.checkbox(
-                                        &mut app_state.render_opts.show_head_meridians,
-                                        "Meridiani Testa [H]",
-                                    );
+
                                 });
 
                                 ui.separator();
@@ -4531,7 +4604,7 @@ fn main() {
                                         app_state.save_to_named_file();
                                     }
                                     ui.label(
-                                        egui::RichText::new("Frecce: ↑ Avanza | ↓ 180°+Avanza | ←/→ Ruota")
+                                        egui::RichText::new("Premi [H] per la guida tasti")
                                             .small(),
                                     );
                                 });
@@ -5322,6 +5395,11 @@ fn main() {
                                                     .font(egui::FontId::proportional(20.0))
                                                     .desired_width(105.0),
                                             );
+                                            goto_wall_has_focus = resp_id.has_focus();
+                                            app_state.goto_wall_id.retain(|c| {
+                                                c.is_ascii_digit()
+                                                    || matches!(c, 'i' | 'I' | 'e' | 'E' | '+' | '-')
+                                            });
                                             if app_state.focus_goto_wall {
                                                 app_state.goto_wall_id.clear();
                                                 resp_id.request_focus();
@@ -5334,12 +5412,19 @@ fn main() {
                                                 && ui.input(|i| i.key_pressed(egui::Key::Enter));
                                             if enter_pressed {
                                                 let raw = app_state.goto_wall_id.trim();
-                                                let (num_str, explicit_outer) = if let Some(s) = raw.strip_suffix(['e', 'E']) {
+                                                let (bet, raw_no_bet) = if let Some(s) = raw.strip_prefix(['+', '-']) {
+                                                    (raw.chars().next(), s.trim())
+                                                } else if let Some(s) = raw.strip_suffix(['+', '-']) {
+                                                    (raw.chars().last(), s.trim())
+                                                } else {
+                                                    (None, raw)
+                                                };
+                                                let (num_str, explicit_outer) = if let Some(s) = raw_no_bet.strip_suffix(['e', 'E']) {
                                                     (s.trim(), Some(true))
-                                                } else if let Some(s) = raw.strip_suffix(['i', 'I']) {
+                                                } else if let Some(s) = raw_no_bet.strip_suffix(['i', 'I']) {
                                                     (s.trim(), Some(false))
                                                 } else {
-                                                    (raw, None)
+                                                    (raw_no_bet, None)
                                                 };
                                                 if let Ok(id) = num_str.parse::<usize>() {
                                                     let resolved_target = if let Some(outer) = explicit_outer {
@@ -5410,6 +5495,7 @@ fn main() {
                                                                 && app_state.characters[turn_idx].kind != CharacterKind::Dog
                                                             {
                                                                 app_state.characters[turn_idx].target_wall_id = Some(id);
+                                                                app_state.characters[turn_idx].target_wall_bet = bet;
                                                                 let ch_pos = app_state.characters[turn_idx].world_pos;
                                                                 let (path, _) = app_state
                                                                     .maze
@@ -5759,7 +5845,7 @@ fn main() {
                                         let right = forward.cross(cam_up).normalize_or_zero();
                                         let up = right.cross(forward).normalize_or_zero();
 
-                                        let pan_speed = app_state.cam_dist * 0.0014;
+                                        let pan_speed = (app_state.cam_dist * 0.0014).max(0.015);
                                         let pan_delta =
                                             (-right * delta.x + up * delta.y) * pan_speed;
                                         app_state.cam_centered_on_maze = false;
