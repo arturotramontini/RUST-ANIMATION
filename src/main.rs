@@ -144,6 +144,7 @@ pub struct MoveReportEntry {
     pub duration_secs: f32,
     pub wall_visited: String,
     pub painting_type: String,
+    pub painting_value: String,
     pub gamble_outcome: String,
     pub bonus_penalty: String,
     pub notes: String,
@@ -212,11 +213,12 @@ fn build_markdown_report(app_state: &AppState) -> String {
         "Durata Mossa",
         "Muro Visitato",
         "Tipo Quadro",
+        "Valore Quadro",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
         "Note / Evento",
     ];
-    let mut rows: Vec<[String; 11]> = Vec::with_capacity(app_state.move_history.len());
+    let mut rows: Vec<[String; 12]> = Vec::with_capacity(app_state.move_history.len());
     for entry in app_state.move_history.iter().rev() {
         let delta_str = if entry.delta > 0 {
             format!("+{}", entry.delta)
@@ -233,20 +235,21 @@ fn build_markdown_report(app_state: &AppState) -> String {
             format!("{:.1} s", entry.duration_secs),
             entry.wall_visited.clone(),
             entry.painting_type.clone(),
+            entry.painting_value.clone(),
             entry.gamble_outcome.clone(),
             entry.bonus_penalty.clone(),
             notes_clean,
         ]);
     }
 
-    let mut widths: [usize; 11] = headers.map(|h| h.chars().count().max(3));
+    let mut widths: [usize; 12] = headers.map(|h| h.chars().count().max(3));
     for row in &rows {
         for (i, cell) in row.iter().enumerate() {
             widths[i] = widths[i].max(cell.chars().count());
         }
     }
 
-    let format_row = |cells: &[&str; 11]| -> String {
+    let format_row = |cells: &[&str; 12]| -> String {
         let mut line = String::from("|");
         for (i, cell) in cells.iter().enumerate() {
             let len = cell.chars().count();
@@ -275,9 +278,9 @@ fn build_markdown_report(app_state: &AppState) -> String {
     md.push_str(&sep_line);
 
     for row in &rows {
-        let refs: [&str; 11] = [
+        let refs: [&str; 12] = [
             &row[0], &row[1], &row[2], &row[3], &row[4], &row[5], &row[6], &row[7], &row[8],
-            &row[9], &row[10],
+            &row[9], &row[10], &row[11],
         ];
         md.push_str(&format_row(&refs));
     }
@@ -316,6 +319,7 @@ fn build_html_report(app_state: &AppState) -> String {
         "Durata Mossa",
         "Muro Visitato",
         "Tipo Quadro",
+        "Valore Quadro",
         "Azzardo Quadro (+/-)",
         "Bonus / Penalità",
         "Note / Evento",
@@ -343,7 +347,7 @@ fn build_html_report(app_state: &AppState) -> String {
                 .replace('>', "&gt;")
         };
         html.push_str(&format!(
-            "<tr class=\"{}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:.1} s</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
+            "<tr class=\"{}\"><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{:.1} s</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>\n",
             row_class,
             esc(&entry.timestamp),
             esc(&entry.player),
@@ -353,6 +357,7 @@ fn build_html_report(app_state: &AppState) -> String {
             entry.duration_secs,
             esc(&entry.wall_visited),
             esc(&entry.painting_type),
+            esc(&entry.painting_value),
             esc(&entry.gamble_outcome),
             esc(&entry.bonus_penalty),
             esc(&entry.notes)
@@ -363,6 +368,12 @@ fn build_html_report(app_state: &AppState) -> String {
 }
 
 fn write_live_markdown_report(app_state: &AppState) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Mutex;
+
+    static PREV_MD_CHECKED: AtomicBool = AtomicBool::new(false);
+    static PREV_MD_ARCHIVE: Mutex<Option<String>> = Mutex::new(None);
+
     let safe_name = if app_state.save_name.trim().is_empty() {
         "labirinto"
     } else {
@@ -372,7 +383,28 @@ fn write_live_markdown_report(app_state: &AppState) {
         .map(|h| std::path::PathBuf::from(h).join("Downloads"))
         .unwrap_or_else(|_| std::path::PathBuf::from("."));
     let live_md_path = default_dir.join(format!("report_{}.md", safe_name));
-    let md = build_markdown_report(app_state);
+
+    if !PREV_MD_CHECKED.swap(true, Ordering::SeqCst) && live_md_path.exists() {
+        let tmp_path = default_dir.join(format!("report_{}.md.tmp", safe_name));
+        if std::fs::copy(&live_md_path, &tmp_path).is_ok() {
+            if let Ok(prev_content) = std::fs::read_to_string(&tmp_path) {
+                if !prev_content.trim().is_empty() {
+                    if let Ok(mut guard) = PREV_MD_ARCHIVE.lock() {
+                        *guard = Some(prev_content);
+                    }
+                }
+            }
+            let _ = std::fs::remove_file(&tmp_path);
+        }
+    }
+
+    let mut md = build_markdown_report(app_state);
+    if let Ok(guard) = PREV_MD_ARCHIVE.lock() {
+        if let Some(ref prev) = *guard {
+            md.push_str("\n\n---\n\n### ⏸️ Sessione precedente (prima dell'interruzione/riavvio)\n\n");
+            md.push_str(prev);
+        }
+    }
     let _ = std::fs::write(&live_md_path, md);
 
     let live_html_path = default_dir.join(format!("report_{}.html", safe_name));
@@ -3814,7 +3846,15 @@ fn main() {
                                     KeyCode::KeyX => {
                                         if !app_state.is_dog_active() {
                                             let (ref_pos, ref_yaw) = app_state.active_turn_pos_yaw();
-                                            app_state.maze.demolish_nearest_wall(ref_pos, ref_yaw);
+                                            if let Err(wall_id) = app_state.maze.demolish_nearest_wall(ref_pos, ref_yaw) {
+                                                special_painting_toast = Some((
+                                                    format!(
+                                                        "🖼️ Muro #{} protetto!\nContiene un quadro e non può essere demolito.",
+                                                        wall_id
+                                                    ),
+                                                    std::time::Instant::now(),
+                                                ));
+                                            }
                                         }
                                     }
                                     KeyCode::KeyB => {
@@ -4052,6 +4092,7 @@ fn main() {
                                                     .sum();
                                                 let steps_before = app_state.characters[idx].steps_available;
                                                 let mut report_painting_type = "-".to_string();
+                                                let mut report_painting_value = "-".to_string();
                                                 let mut report_gamble = "N/A".to_string();
                                                 let mut report_bonus = "-".to_string();
                                                 if let Some(p) = app_state
@@ -4158,6 +4199,11 @@ fn main() {
                                                                 p.value
                                                             ));
                                                         }
+                                                        report_painting_value = if p.kind == crate::maze::PaintingKind::Vortex {
+                                                            format!("-{}", p.value)
+                                                        } else {
+                                                            format!("+{}", p.value)
+                                                        };
                                                     } else {
                                                         let owner_num = p.owner_player_idx.map(|o| o + 1).unwrap_or(0);
                                                         app_state.last_turn_event = Some(format!(
@@ -4205,6 +4251,7 @@ fn main() {
                                                     duration_secs,
                                                     wall_visited: format!("Muro #{}", wall_id),
                                                     painting_type: report_painting_type,
+                                                    painting_value: report_painting_value,
                                                     gamble_outcome: report_gamble,
                                                     bonus_penalty: report_bonus,
                                                     notes: app_state.last_turn_event.clone().unwrap_or_default(),
@@ -5352,7 +5399,15 @@ fn main() {
                                         && !app_state.is_dog_active()
                                     {
                                         let (pos, yaw) = app_state.active_turn_pos_yaw();
-                                        app_state.maze.demolish_nearest_wall(pos, yaw);
+                                        if let Err(wall_id) = app_state.maze.demolish_nearest_wall(pos, yaw) {
+                                            special_painting_toast = Some((
+                                                format!(
+                                                    "🖼️ Muro #{} protetto!\nContiene un quadro e non può essere demolito.",
+                                                    wall_id
+                                                ),
+                                                std::time::Instant::now(),
+                                            ));
+                                        }
                                     }
                                     if ui.button("🧱 Costruisci Muro [B]").clicked()
                                         && !app_state.is_dog_active()

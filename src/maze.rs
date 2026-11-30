@@ -1401,9 +1401,9 @@ impl HedgeMaze {
     }
 
     /// Demolisce il muro più vicino entro 2.1m da `pos` solo se il personaggio è rivolto perpendicolarmente verso il muro
-    pub fn demolish_nearest_wall(&mut self, pos: (f64, f64), yaw: f32) -> bool {
+    pub fn demolish_nearest_wall(&mut self, pos: (f64, f64), yaw: f32) -> Result<bool, usize> {
         if !self.enabled {
-            return false;
+            return Ok(false);
         }
         let max_d2 = 4.0 * 4.0;
         let (fx, fz) = ((yaw as f64).sin(), (yaw as f64).cos());
@@ -1430,8 +1430,12 @@ impl HedgeMaze {
             }
         }
         let Some(idx) = best_idx else {
-            return false;
+            return Ok(false);
         };
+        let wall_id = self.walls[idx].wall_id;
+        if wall_id > 0 && self.paintings.iter().any(|p| p.wall_id == wall_id) {
+            return Err(wall_id);
+        }
         let removed = self.walls.remove(idx);
         let mut undone_boxes = vec![removed.clone()];
         if removed.wall_id > 0 {
@@ -1462,7 +1466,7 @@ impl HedgeMaze {
         if self.wall_undo_stack.len() > 4 {
             self.wall_undo_stack.remove(0);
         }
-        true
+        Ok(true)
     }
 
     /// Costruisce un muro standard sul bordo della cella davanti al personaggio (`pos`, `yaw`)
