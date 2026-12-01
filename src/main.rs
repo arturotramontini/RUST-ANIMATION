@@ -857,7 +857,7 @@ impl AppState {
 const FOV_Y_RAD: f32 = 42.0 * (std::f32::consts::PI / 180.0);
 /// Limite massimo di pitch della telecamera: 98° (~1.7104 rad), quindi arriva a 90° (perfetta perpendicolarità dall'alto) e anche un po' oltre!
 const MAX_CAM_PITCH_RAD: f32 = 1.7104;
-const MIN_CAM_PITCH_RAD: f32 = -1.20;
+const MIN_CAM_PITCH_RAD: f32 = 0.05; // ~3° sopra il piano orizzontale
 
 impl AppState {
     /// Limiti dinamici di zoom (`cam_dist`) calcolati in base alla finestra GPU e alle dimensioni del labirinto:
