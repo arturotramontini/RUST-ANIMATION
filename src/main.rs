@@ -953,6 +953,7 @@ impl AppState {
     }
 
     pub fn switch_player_view(&mut self, old_idx: usize, new_idx: usize) {
+        self.goto_wall_id.clear();
         if old_idx == new_idx {
             return;
         }
@@ -3889,7 +3890,6 @@ fn main() {
                                     KeyCode::KeyP => {
                                         let idx = app_state.current_turn_player_idx;
                                         if idx < app_state.characters.len()
-                                            && !app_state.characters[idx].auto_path.is_empty()
                                             && pending_turn_switch.is_none()
                                         {
                                             app_state.characters[idx].auto_path.clear();
@@ -3954,12 +3954,22 @@ fn main() {
                                             auto_path_paused = !auto_path_paused;
                                         } else {
                                             let ref_pos = app_state.reference_world_pos();
-                                            let _ = app_state.maze.try_interact_near(ref_pos);
+                                            if let Some(msg) = app_state.maze.try_interact_near(ref_pos) {
+                                                special_painting_toast = Some((
+                                                    msg.to_string(),
+                                                    std::time::Instant::now(),
+                                                ));
+                                            }
                                         }
                                     }
                                     KeyCode::KeyF => {
                                         let ref_pos = app_state.reference_world_pos();
-                                        let _ = app_state.maze.try_interact_near(ref_pos);
+                                        if let Some(msg) = app_state.maze.try_interact_near(ref_pos) {
+                                            special_painting_toast = Some((
+                                                msg.to_string(),
+                                                std::time::Instant::now(),
+                                            ));
+                                        }
                                     }
                                     KeyCode::KeyM => {
                                         if !app_state.cached_mouse_path_hint.is_empty() {
@@ -5749,10 +5759,12 @@ fn main() {
                                         };
                                         if let Ok(id) = num_str.parse::<usize>() {
                                             if app_state.maze.visited_walls.contains(&id) {
-                                                app_state.last_turn_event = Some(format!(
+                                                let msg = format!(
                                                     "⚠️ Muro #{} già visitato! Scegli un altro muro.",
                                                     id
-                                                ));
+                                                );
+                                                special_painting_toast = Some((msg.clone(), std::time::Instant::now()));
+                                                app_state.last_turn_event = Some(msg);
                                                 app_state.focus_goto_wall = true;
                                             } else if let Some(target_pt) = app_state
                                                 .maze
@@ -5801,6 +5813,8 @@ fn main() {
                                         }
                                     }
                                     if ui.button("🟡 Evidenzia").clicked() {
+                                        app_state.maze.highlight_unvisited_walls =
+                                            !app_state.maze.highlight_unvisited_walls;
                                         let raw = app_state.goto_wall_id.trim();
                                         let num_str = raw
                                             .strip_suffix(['e', 'E', 'i', 'I'])
@@ -5906,7 +5920,12 @@ fn main() {
                                         .clicked()
                                     {
                                         let ref_pos = app_state.reference_world_pos();
-                                        let _ = app_state.maze.try_interact_near(ref_pos);
+                                        if let Some(msg) = app_state.maze.try_interact_near(ref_pos) {
+                                            special_painting_toast = Some((
+                                                msg.to_string(),
+                                                std::time::Instant::now(),
+                                            ));
+                                        }
                                     }
                                 });
 
@@ -6194,10 +6213,12 @@ fn main() {
                                                         }
                                                     };
                                                     if app_state.maze.visited_walls.contains(&id) {
-                                                        app_state.last_turn_event = Some(format!(
+                                                        let msg = format!(
                                                             "⚠️ Muro #{} già visitato! Scegli un altro muro.",
                                                             id
-                                                        ));
+                                                        );
+                                                        special_painting_toast = Some((msg.clone(), std::time::Instant::now()));
+                                                        app_state.last_turn_event = Some(msg);
                                                         app_state.focus_goto_wall = true;
                                                     } else if let Some(target_pt) = resolved_target {
                                                         app_state.click_move_marker = Some(target_pt);

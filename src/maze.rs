@@ -395,6 +395,8 @@ pub struct HedgeMaze {
     /// ID del muro evidenziato con barra blu scura dall'utente
     #[serde(skip)]
     pub highlighted_wall_id: Option<usize>,
+    #[serde(skip)]
+    pub highlight_unvisited_walls: bool,
     /// Stack Undo (max 4 livelli) per demolizione/costruzione muri
     #[serde(skip)]
     pub wall_undo_stack: Vec<WallUndoOp>,
@@ -499,6 +501,7 @@ impl Default for HedgeMaze {
             sphere_color_hex: default_sphere_color_hex(),
             carpet_color_hex: default_carpet_color_hex(),
             highlighted_wall_id: None,
+            highlight_unvisited_walls: false,
             wall_undo_stack: Vec::new(),
         };
         m.generate((0.0, 0.0), 12345);
@@ -2989,7 +2992,7 @@ impl HedgeMaze {
                     b'8' => 0b1111111,
                     b'9' => 0b1101111,
                     b'E' => 0b1111001,
-                    b'I' => 0b0000110,
+                    b'I' => 0,
                     _ => 0,
                 };
                 let x_left = cu - total_w * 0.5 + (di as f32) * (digit_w + gap);
@@ -2997,6 +3000,13 @@ impl HedgeMaze {
                 let y_bot = cv - digit_h * 0.5;
                 let y_mid = cv;
                 let y_top = cv + digit_h * 0.5;
+
+                if ch == b'I' {
+                    let x_mid = (x_left + x_right) * 0.5;
+                    push_face_quad(solids, fg_origin, right, normal, x_left, y_top - stroke, x_right, y_top, digit_col);
+                    push_face_quad(solids, fg_origin, right, normal, x_left, y_bot, x_right, y_bot + stroke, digit_col);
+                    push_face_quad(solids, fg_origin, right, normal, x_mid - stroke * 0.5, y_bot, x_mid + stroke * 0.5, y_top, digit_col);
+                }
 
                 if mask & (1 << 0) != 0 {
                     push_face_quad(
@@ -3327,12 +3337,13 @@ impl HedgeMaze {
 
             // Barra rossa/blu 3D (0.1m x 0.2m x lunghezza muro) sopra muri abbattibili, porte scorrevoli o muro evidenziato
             let is_highlighted = self.highlighted_wall_id == Some(w.wall_id) && w.wall_id > 0;
-            if is_highlighted
-                || matches!(
-                    w.kind,
-                    WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
-                )
-            {
+            let is_interactive_bar = matches!(
+                w.kind,
+                WallKind::Breakable { broken: false } | WallKind::SlidingDoor { .. }
+            );
+            let is_unvisited_bar =
+                self.highlight_unvisited_walls && w.wall_id > 0 && !self.visited_walls.contains(&w.wall_id);
+            if is_highlighted || is_interactive_bar || is_unvisited_bar {
                 let bar_h = if is_highlighted { 0.14_f32 } else { 0.10_f32 };
                 let bar_w = if is_highlighted { 0.24_f32 } else { 0.20_f32 };
                 let is_ew = (x1 - x0) >= (z1 - z0);
@@ -3345,8 +3356,10 @@ impl HedgeMaze {
                 let by1 = y1 + bar_h;
                 let bar_col = if is_highlighted {
                     [1.0, 0.94, 0.45, 1.0]
-                } else {
+                } else if is_interactive_bar {
                     Self::parse_hex_rgba(&self.bar_color_hex, [0.16, 0.48, 0.96, 1.0])
+                } else {
+                    [0.89, 0.26, 0.20, 1.0]
                 };
                 push_quad(
                     out_solids,
