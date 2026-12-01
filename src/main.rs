@@ -2825,6 +2825,7 @@ fn append_ariadne_threads_and_pebbles(
 fn append_origin_centered_ground_grid(
     ref_world_pos: (f64, f64),
     origin_pos: (f64, f64),
+    cam_pan_offset: [f32; 3],
     half_cells: i32,
     show_grid: bool,
     out: &mut Vec<GpuSegmentInstance>,
@@ -2849,23 +2850,25 @@ fn append_origin_centered_ground_grid(
         let min_z = rel_origin_z - extent;
         let max_z = rel_origin_z + extent;
 
-        // Assi X e Z del centro finestra (0, 0 relativo) con colori distinti
+        // Assi X e Z del centro di pan/orbita (cam_pan_offset) con colori distinti
         let center_x_color = [1.0, 0.25, 0.85, 0.90];
         let center_z_color = [0.15, 0.95, 1.0, 0.90];
+        let px = cam_pan_offset[0];
+        let pz = cam_pan_offset[2];
         line_out.push(LineVertex {
-            world_pos: [min_x, 0.004, 0.0],
+            world_pos: [min_x, 0.004, pz],
             color: center_x_color,
         });
         line_out.push(LineVertex {
-            world_pos: [max_x, 0.004, 0.0],
+            world_pos: [max_x, 0.004, pz],
             color: center_x_color,
         });
         line_out.push(LineVertex {
-            world_pos: [0.0, 0.004, min_z],
+            world_pos: [px, 0.004, min_z],
             color: center_z_color,
         });
         line_out.push(LineVertex {
-            world_pos: [0.0, 0.004, max_z],
+            world_pos: [px, 0.004, max_z],
             color: center_z_color,
         });
 
@@ -4094,7 +4097,9 @@ fn main() {
                                         app_state.rotate_target_heading(0.10);
                                     }
                                     KeyCode::KeyN => {
-                                        app_state.origin_pos = app_state.reference_world_pos();
+                                        app_state.origin_pos = app_state
+                                            .hover_world_pos
+                                            .unwrap_or_else(|| app_state.reference_world_pos());
                                         app_state.origin_is_set = true;
                                     }
                                     KeyCode::KeyR => {
@@ -4968,6 +4973,7 @@ fn main() {
                         append_origin_centered_ground_grid(
                             ref_world_pos,
                             app_state.origin_pos,
+                            app_state.cam_pan_offset,
                             ground_half_cells,
                             app_state.show_grid,
                             &mut instances,
