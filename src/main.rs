@@ -3906,10 +3906,19 @@ fn main() {
                                                 {
                                                     let ch_pos = app_state.characters[turn_idx].world_pos;
                                                     let trimmed = app_state.hint_wall_id.trim();
-                                                    let waypoints: Option<Vec<(f64, f64)>> = if trimmed.is_empty() {
-                                                        app_state.hover_world_pos.map(|hover_pt| {
-                                                            app_state.maze.compute_path_to_point(ch_pos, hover_pt).0
-                                                        })
+                                                    let waypoints: Option<Vec<(f64, f64)>> = if trimmed.is_empty()
+                                                        || trimmed == "0"
+                                                        || trimmed.eq_ignore_ascii_case("m")
+                                                    {
+                                                        if let Some(hover_pt) = app_state.hover_world_pos {
+                                                            Some(app_state.maze.compute_path_to_point(ch_pos, hover_pt).0)
+                                                        } else {
+                                                            special_painting_toast = Some((
+                                                                "⚠️ Posizione mouse non rilevata nel labirinto.".to_string(),
+                                                                std::time::Instant::now(),
+                                                            ));
+                                                            None
+                                                        }
                                                     } else {
                                                         let last_ch = trimmed.chars().last();
                                                         let (num_str, force_outer) = match last_ch {
@@ -6508,6 +6517,40 @@ fn main() {
                                                     app_state.click_move_marker = marker_pos;
                                                 }
                                             }
+                                        }
+                                    }
+                                }
+
+                                if let Some(h_pos) = vp_resp.hover_pos() {
+                                    let r = vp_resp.rect;
+                                    let nx = ((h_pos.x - r.min.x) / r.width().max(1.0)) * 2.0 - 1.0;
+                                    let ny = 1.0 - ((h_pos.y - r.min.y) / r.height().max(1.0)) * 2.0;
+                                    let aspect = (r.width() / r.height().max(1.0)).max(0.1);
+                                    let proj = glam::Mat4::perspective_rh(45.0_f32.to_radians(), aspect, 0.1, 600.0);
+                                    let cam_target = glam::Vec3::from_array(app_state.cam_pan_offset);
+                                    let cam_pos = cam_target
+                                        + glam::Vec3::new(
+                                            app_state.cam_dist * app_state.cam_pitch.cos() * app_state.cam_yaw.sin(),
+                                            app_state.cam_dist * app_state.cam_pitch.sin(),
+                                            app_state.cam_dist * app_state.cam_pitch.cos() * app_state.cam_yaw.cos(),
+                                        );
+                                    let cam_up = glam::Vec3::new(
+                                        -app_state.cam_pitch.sin() * app_state.cam_yaw.sin(),
+                                        app_state.cam_pitch.cos(),
+                                        -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
+                                    )
+                                    .normalize_or_zero();
+                                    let view = glam::Mat4::look_at_rh(cam_pos, cam_target, cam_up);
+                                    let inv_vp = (proj * view).inverse();
+                                    let p_near = inv_vp.project_point3(glam::Vec3::new(nx, ny, 0.0));
+                                    let p_far = inv_vp.project_point3(glam::Vec3::new(nx, ny, 1.0));
+                                    let dir = (p_far - p_near).normalize_or_zero();
+                                    if dir.y.abs() > 1e-4 {
+                                        let t = -p_near.y / dir.y;
+                                        if t > 0.0 {
+                                            let hit = p_near + dir * t;
+                                            let ref_pos = app_state.reference_world_pos();
+                                            app_state.hover_world_pos = Some((hit.x as f64 + ref_pos.0, hit.z as f64 + ref_pos.1));
                                         }
                                     }
                                 }
