@@ -2849,6 +2849,26 @@ fn append_origin_centered_ground_grid(
         let min_z = rel_origin_z - extent;
         let max_z = rel_origin_z + extent;
 
+        // Assi X e Z del centro finestra (0, 0 relativo) con colori distinti
+        let center_x_color = [1.0, 0.25, 0.85, 0.90];
+        let center_z_color = [0.15, 0.95, 1.0, 0.90];
+        line_out.push(LineVertex {
+            world_pos: [min_x, 0.004, 0.0],
+            color: center_x_color,
+        });
+        line_out.push(LineVertex {
+            world_pos: [max_x, 0.004, 0.0],
+            color: center_x_color,
+        });
+        line_out.push(LineVertex {
+            world_pos: [0.0, 0.004, min_z],
+            color: center_z_color,
+        });
+        line_out.push(LineVertex {
+            world_pos: [0.0, 0.004, max_z],
+            color: center_z_color,
+        });
+
         for i in -half_cells..=half_cells {
             if i.rem_euclid(4) != 0 {
                 continue;
