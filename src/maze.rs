@@ -1401,14 +1401,34 @@ impl HedgeMaze {
             (p_b, p_a)
         };
         let rad = FIXED_CHARACTER_COLLISION_RADIUS_M + 0.04;
-        let first_in = self.is_point_inside_bounds(first, 0.35);
-        let second_in = self.is_point_inside_bounds(second, 0.35);
-        if first_in && !self.check_collision(first.0, first.1, rad) {
-            Some(first)
-        } else if second_in && !self.check_collision(second.0, second.1, rad) {
-            Some(second)
-        } else if second_in {
-            Some(second)
+        let is_ew = (w.max_x - w.min_x) >= (w.max_z - w.min_z);
+        let maze_cx = self.origin_sw_pos.0 + self.actual_width_ew_m * 0.5;
+        let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
+        let mut try_side = |use_outer: bool| -> Option<(f64, f64)> {
+            for off in [0.65, 0.95, 1.25, 0.45] {
+                let (pa, na, pb, nb) = if is_ew {
+                    ((cx, w.min_z - off), (0.0, -1.0), (cx, w.max_z + off), (0.0, 1.0))
+                } else {
+                    ((w.min_x - off, cz), (-1.0, 0.0), (w.max_x + off, cz), (1.0, 0.0))
+                };
+                let dot_a = (cx - maze_cx) * na.0 + (cz - maze_cz) * na.1;
+                let a_is_outer = if dot_a.abs() > 1e-4 {
+                    dot_a > 0.0
+                } else {
+                    (na.0 + na.1) > 0.0
+                };
+                let _ = nb;
+                let cand = if use_outer == a_is_outer { pa } else { pb };
+                if self.is_point_inside_bounds(cand, 0.35) && !self.check_collision(cand.0, cand.1, rad) {
+                    return Some(cand);
+                }
+            }
+            None
+        };
+        if let Some(pt) = try_side(prefer_outer) {
+            Some(pt)
+        } else if let Some(pt) = try_side(!prefer_outer) {
+            Some(pt)
         } else {
             Some(self.clamp_pos_inside(first, 0.55))
         }

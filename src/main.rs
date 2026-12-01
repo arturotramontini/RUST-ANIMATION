@@ -624,6 +624,15 @@ pub struct AppState {
     /// Storico delle mosse per il report Markdown
     #[serde(skip)]
     pub move_history: Vec<MoveReportEntry>,
+    /// Percorso minimo calcolato one-shot con il tasto [M] (vuoto = nessuna traccia)
+    #[serde(skip)]
+    pub cached_mouse_path_hint: Vec<(f64, f64)>,
+    /// Ultima posizione del mouse proiettata sul piano XZ del labirinto
+    #[serde(skip)]
+    pub hover_world_pos: Option<(f64, f64)>,
+    /// Casella di testo dedicata per suggerire il percorso verso un muro (vuota = mouse)
+    #[serde(default)]
+    pub hint_wall_id: String,
 }
 
 fn default_save_name() -> String {
@@ -816,6 +825,9 @@ impl AppState {
             focus_goto_wall: false,
             pending_turn_switch: None,
             move_history: Vec::new(),
+            cached_mouse_path_hint: Vec::new(),
+            hover_world_pos: None,
+            hint_wall_id: String::new(),
         }
     }
 }
@@ -3882,6 +3894,74 @@ fn main() {
                                         let ref_pos = app_state.reference_world_pos();
                                         let _ = app_state.maze.try_interact_near(ref_pos);
                                     }
+                                    KeyCode::KeyM => {
+                                        if !app_state.cached_mouse_path_hint.is_empty() {
+                                            app_state.cached_mouse_path_hint.clear();
+                                        } else if app_state.maze.enabled {
+                                            let len = app_state.characters.len();
+                                            if len > 0 {
+                                                let turn_idx = app_state.current_turn_player_idx % len;
+                                                if app_state.characters[turn_idx].visible
+                                                    && app_state.characters[turn_idx].kind != CharacterKind::Dog
+                                                {
+                                                    let ch_pos = app_state.characters[turn_idx].world_pos;
+                                                    let trimmed = app_state.hint_wall_id.trim();
+                                                    let waypoints: Option<Vec<(f64, f64)>> = if trimmed.is_empty() {
+                                                        app_state.hover_world_pos.map(|hover_pt| {
+                                                            app_state.maze.compute_path_to_point(ch_pos, hover_pt).0
+                                                        })
+                                                    } else {
+                                                        let last_ch = trimmed.chars().last();
+                                                        let (num_str, force_outer) = match last_ch {
+                                                            Some('e') | Some('E') => (&trimmed[..trimmed.len() - 1], Some(true)),
+                                                            Some('i') | Some('I') => (&trimmed[..trimmed.len() - 1], Some(false)),
+                                                            _ => (trimmed, None),
+                                                        };
+                                                        if let Ok(wall_id) = num_str.trim().parse::<usize>() {
+                                                            match force_outer {
+                                                                Some(outer) => app_state
+                                                                    .maze
+                                                                    .wall_target_point(wall_id, outer)
+                                                                    .map(|pt| app_state.maze.compute_path_to_point(ch_pos, pt).0),
+                                                                None => {
+                                                                    let pi = app_state.maze.wall_target_point(wall_id, false);
+                                                                    let po = app_state.maze.wall_target_point(wall_id, true);
+                                                                    match (pi, po) {
+                                                                        (Some(a), Some(b)) => {
+                                                                            let pa = app_state.maze.compute_path_to_point(ch_pos, a).0;
+                                                                            let pb = app_state.maze.compute_path_to_point(ch_pos, b).0;
+                                                                            let len_pts = |pts: &[(f64, f64)]| -> f64 {
+                                                                                let mut tot = 0.0;
+                                                                                let mut prev = ch_pos;
+                                                                                for &p in pts {
+                                                                                    tot += ((p.0 - prev.0).powi(2) + (p.1 - prev.1).powi(2)).sqrt();
+                                                                                    prev = p;
+                                                                                }
+                                                                                tot
+                                                                            };
+                                                                            if len_pts(&pa) <= len_pts(&pb) { Some(pa) } else { Some(pb) }
+                                                                        }
+                                                                        (Some(a), None) | (None, Some(a)) => {
+                                                                            Some(app_state.maze.compute_path_to_point(ch_pos, a).0)
+                                                                        }
+                                                                        (None, None) => None,
+                                                                    }
+                                                                }
+                                                            }
+                                                        } else {
+                                                            None
+                                                        }
+                                                    };
+                                                    if let Some(wps) = waypoints {
+                                                        let mut full = Vec::with_capacity(wps.len() + 1);
+                                                        full.push(ch_pos);
+                                                        full.extend(wps);
+                                                        app_state.cached_mouse_path_hint = full;
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
                                     KeyCode::KeyX => {
                                         if !app_state.is_dog_active() {
                                             let (ref_pos, ref_yaw) = app_state.active_turn_pos_yaw();
@@ -4827,6 +4907,29 @@ fn main() {
                             &mut instances,
                             &mut solid_vertices,
                         );
+                        if app_state.cached_mouse_path_hint.len() >= 2 && app_state.maze.enabled {
+                            let mut prev = app_state.cached_mouse_path_hint[0];
+                            for &wp in app_state.cached_mouse_path_hint.iter().skip(1) {
+                                let p0 = [
+                                    (prev.0 - ref_world_pos.0) as f32,
+                                    0.12,
+                                    (prev.1 - ref_world_pos.1) as f32,
+                                    0.06,
+                                ];
+                                let p1 = [
+                                    (wp.0 - ref_world_pos.0) as f32,
+                                    0.12,
+                                    (wp.1 - ref_world_pos.1) as f32,
+                                    0.06,
+                                ];
+                                instances.push(GpuSegmentInstance {
+                                    start_and_radius: p0,
+                                    end_and_thickness: p1,
+                                    color: [0.15, 0.90, 1.0, 1.0],
+                                });
+                                prev = wp;
+                            }
+                        }
 
                         // Marcatore visivo della destinazione cliccata col mouse (click-to-move)
                         if let Some((mx, mz)) = app_state.click_move_marker {
@@ -5778,6 +5881,14 @@ fn main() {
                                 if ui.add(hint_btn).clicked() {
                                     app_state.maze.show_exit_hint = !app_state.maze.show_exit_hint;
                                 }
+                                ui.horizontal(|ui| {
+                                    ui.label("🧭 Traccia [M] Muro:");
+                                    ui.add(
+                                        egui::TextEdit::singleline(&mut app_state.hint_wall_id)
+                                            .desired_width(60.0)
+                                            .hint_text("mouse"),
+                                    );
+                                });
 
                                 ui.checkbox(
                                     &mut app_state.maze.show_direction_exit_aid,
@@ -6493,6 +6604,7 @@ fn main() {
                                                     let ref_pos = app_state.reference_world_pos();
                                                     let wx = hit.x as f64 + ref_pos.0;
                                                     let wz = hit.z as f64 + ref_pos.1;
+                                                    app_state.hover_world_pos = Some((wx, wz));
                                                     hover_wall_id = app_state
                                                         .maze
                                                         .walls
