@@ -96,10 +96,7 @@ pub fn animate_skeleton(skel: &mut Skeleton, mode: AnimMode, time: f32, phase_of
             pelvis_offset.x = s * 0.012;
 
             // Torsione contrapposta busto / bacino
-            skel.set_joint_euler(
-                joint_idx::PELVIS,
-                Vec3::new(0.04, -s * 0.12, c * 0.03),
-            );
+            skel.set_joint_euler(joint_idx::PELVIS, Vec3::new(0.04, -s * 0.12, c * 0.03));
             skel.set_joint_euler(
                 joint_idx::SHOULDER_CENTER,
                 Vec3::new(0.06, s * 0.18, -c * 0.04),
@@ -150,10 +147,7 @@ pub fn animate_skeleton(skel: &mut Skeleton, mode: AnimMode, time: f32, phase_of
             pelvis_offset.z = c * 0.015;
 
             // Busto inclinato in avanti per lo slancio
-            skel.set_joint_euler(
-                joint_idx::PELVIS,
-                Vec3::new(0.18, -s * 0.22, c * 0.06),
-            );
+            skel.set_joint_euler(joint_idx::PELVIS, Vec3::new(0.18, -s * 0.22, c * 0.06));
             skel.set_joint_euler(
                 joint_idx::SHOULDER_CENTER,
                 Vec3::new(0.22, s * 0.32, -c * 0.06),
@@ -284,10 +278,7 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
                 Vec3::new(breath * 0.04, head_tilt * 0.22, (t * 1.8).cos() * 0.14),
             );
             // Scodinzolio continuo
-            skel.set_joint_euler(
-                joint_idx::DOG_TAIL,
-                Vec3::new(0.15, wag * 0.45, wag * 0.25),
-            );
+            skel.set_joint_euler(joint_idx::DOG_TAIL, Vec3::new(0.15, wag * 0.45, wag * 0.25));
         }
         AnimMode::Walk => {
             // Trotto quadrupede diagonale:
@@ -299,10 +290,7 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
 
             pelvis_offset.y = (w * 2.0).cos().abs() * 0.014 - 0.005;
 
-            skel.set_joint_euler(
-                joint_idx::PELVIS,
-                Vec3::new(0.0, s * 0.06, c * 0.03),
-            );
+            skel.set_joint_euler(joint_idx::PELVIS, Vec3::new(0.0, s * 0.06, c * 0.03));
             skel.set_joint_euler(
                 joint_idx::SHOULDER_CENTER,
                 Vec3::new(0.0, -s * 0.08, -c * 0.03),
@@ -314,10 +302,7 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
 
             // Anteriore SX (s) e Anteriore DX (-s)
             skel.set_joint_euler(joint_idx::SHOULDER_L, Vec3::new(-s * 0.48, 0.0, 0.0));
-            skel.set_joint_euler(
-                joint_idx::ELBOW_L,
-                Vec3::new((c.max(0.0)) * 0.55, 0.0, 0.0),
-            );
+            skel.set_joint_euler(joint_idx::ELBOW_L, Vec3::new((c.max(0.0)) * 0.55, 0.0, 0.0));
             skel.set_joint_euler(joint_idx::SHOULDER_R, Vec3::new(s * 0.48, 0.0, 0.0));
             skel.set_joint_euler(
                 joint_idx::ELBOW_R,
@@ -331,16 +316,10 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
                 Vec3::new(-((-c).max(0.0)) * 0.55, 0.0, 0.0),
             );
             skel.set_joint_euler(joint_idx::HIP_R, Vec3::new(-s * 0.48, 0.0, 0.0));
-            skel.set_joint_euler(
-                joint_idx::KNEE_R,
-                Vec3::new(-(c.max(0.0)) * 0.55, 0.0, 0.0),
-            );
+            skel.set_joint_euler(joint_idx::KNEE_R, Vec3::new(-(c.max(0.0)) * 0.55, 0.0, 0.0));
 
             let wag = (t * 11.0).sin();
-            skel.set_joint_euler(
-                joint_idx::DOG_TAIL,
-                Vec3::new(0.10, wag * 0.50, wag * 0.20),
-            );
+            skel.set_joint_euler(joint_idx::DOG_TAIL, Vec3::new(0.10, wag * 0.50, wag * 0.20));
         }
         AnimMode::Run => {
             // Galoppo veloce: le zampe anteriori spingono insieme in controfase rispetto alle posteriori,
@@ -419,12 +398,18 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
                 joint_idx::SHOULDER_L,
                 Vec3::new(-air * 0.85 + crouch * 0.45, 0.0, air * 0.15),
             );
-            skel.set_joint_euler(joint_idx::ELBOW_L, Vec3::new(crouch * 0.75 + air * 0.35, 0.0, 0.0));
+            skel.set_joint_euler(
+                joint_idx::ELBOW_L,
+                Vec3::new(crouch * 0.75 + air * 0.35, 0.0, 0.0),
+            );
             skel.set_joint_euler(
                 joint_idx::SHOULDER_R,
                 Vec3::new(-air * 0.85 + crouch * 0.45, 0.0, -air * 0.15),
             );
-            skel.set_joint_euler(joint_idx::ELBOW_R, Vec3::new(crouch * 0.75 + air * 0.35, 0.0, 0.0));
+            skel.set_joint_euler(
+                joint_idx::ELBOW_R,
+                Vec3::new(crouch * 0.75 + air * 0.35, 0.0, 0.0),
+            );
 
             // Zampe posteriori estese nello slancio
             skel.set_joint_euler(
@@ -439,10 +424,7 @@ fn animate_dog(skel: &mut Skeleton, mode: AnimMode, t: f32) {
             skel.set_joint_euler(joint_idx::KNEE_R, Vec3::new(-crouch * 0.85, 0.0, 0.0));
 
             let wag = (t * 16.0).sin();
-            skel.set_joint_euler(
-                joint_idx::DOG_TAIL,
-                Vec3::new(0.25, wag * 0.65, wag * 0.35),
-            );
+            skel.set_joint_euler(joint_idx::DOG_TAIL, Vec3::new(0.25, wag * 0.65, wag * 0.35));
         }
     }
 
