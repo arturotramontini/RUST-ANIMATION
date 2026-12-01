@@ -7,7 +7,9 @@ use bytemuck::{Pod, Zeroable};
 use glam::{Mat4, Vec3};
 use maze::{HedgeMaze, CORRIDOR_WIDTH_M, WALL_HEIGHT_M, WALL_THICKNESS_M};
 use serde::{Deserialize, Serialize};
-use skeleton::{CharacterKind, Expression, GpuSegmentInstance, RenderOptions, Skeleton, SolidVertex};
+use skeleton::{
+    CharacterKind, Expression, GpuSegmentInstance, RenderOptions, Skeleton, SolidVertex,
+};
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -177,14 +179,20 @@ fn format_timestamp_now() -> String {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let year = if m <= 2 { y + 1 } else { y };
-    format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", year, m, d, hour, min, sec)
+    format!(
+        "{:04}-{:02}-{:02} {:02}:{:02}:{:02}",
+        year, m, d, hour, min, sec
+    )
 }
 
 fn build_markdown_report(app_state: &AppState) -> String {
     let mut md = String::new();
     md.push_str("# Report Partita Labirinto\n\n");
     md.push_str("## Informazioni Comuni\n");
-    md.push_str(&format!("- **Data esportazione (UTC):** {}\n", format_timestamp_now()));
+    md.push_str(&format!(
+        "- **Data esportazione (UTC):** {}\n",
+        format_timestamp_now()
+    ));
     md.push_str(&format!(
         "- **Labirinto:** `{}` | Dimensioni: `{} x {}` | Muri: `{}` | Quadri: `{}`\n",
         app_state.save_name,
@@ -201,11 +209,19 @@ fn build_markdown_report(app_state: &AppState) -> String {
             if c.nickname.trim().is_empty() {
                 format!("{} (`{}` passi)", c.name, c.steps_available)
             } else {
-                format!("{} [{}] (`{}` passi)", c.name, c.nickname.trim(), c.steps_available)
+                format!(
+                    "{} [{}] (`{}` passi)",
+                    c.name,
+                    c.nickname.trim(),
+                    c.steps_available
+                )
             }
         })
         .collect();
-    md.push_str(&format!("- **Giocatori:** {}\n\n", players_summary.join(", ")));
+    md.push_str(&format!(
+        "- **Giocatori:** {}\n\n",
+        players_summary.join(", ")
+    ));
 
     md.push_str("## Storico delle Mosse\n\n");
     let headers = [
@@ -323,7 +339,9 @@ fn build_html_report(app_state: &AppState) -> String {
     html.push_str("<!DOCTYPE html>\n<html lang=\"it\">\n<head>\n<meta charset=\"utf-8\">\n");
     html.push_str("<title>Report Partita Labirinto</title>\n<style>\n");
     html.push_str("body { font-family: -apple-system, BlinkMacSystemFont, sans-serif; margin: 24px; background: #fafafa; color: #222; }\n");
-    html.push_str("table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }\n");
+    html.push_str(
+        "table { border-collapse: collapse; width: 100%; font-size: 13px; background: #fff; }\n",
+    );
     html.push_str("th, td { border: 1px solid #d0d7de; padding: 6px 10px; text-align: left; }\n");
     html.push_str("th { background: #24292f; color: #fff; position: sticky; top: 0; }\n");
     html.push_str("tr.uomo { background-color: #e8f4fd; color: #0d2b45; }\n");
@@ -440,7 +458,9 @@ fn write_live_markdown_report(app_state: &AppState) {
     let mut md = build_markdown_report(app_state);
     if let Ok(guard) = PREV_MD_ARCHIVE.lock() {
         if let Some(ref prev) = *guard {
-            md.push_str("\n\n---\n\n### ⏸️ Sessione precedente (prima dell'interruzione/riavvio)\n\n");
+            md.push_str(
+                "\n\n---\n\n### ⏸️ Sessione precedente (prima dell'interruzione/riavvio)\n\n",
+            );
             md.push_str(prev);
         }
     }
@@ -464,7 +484,10 @@ fn export_markdown_report(app_state: &AppState) -> Result<Option<std::path::Path
         if !base_path.exists() {
             return base_path;
         }
-        let parent = base_path.parent().map(|p| p.to_path_buf()).unwrap_or_default();
+        let parent = base_path
+            .parent()
+            .map(|p| p.to_path_buf())
+            .unwrap_or_default();
         let stem = base_path
             .file_stem()
             .and_then(|s| s.to_str())
@@ -681,8 +704,7 @@ impl Default for AppState {
         IN_DEFAULT.with(|f| f.set(false));
         res.maze.requested_width_ew_m = 100.0;
         res.maze.requested_length_ns_m = 100.0;
-        res.maze
-            .generate(res.maze.start_anchor_pos, res.maze.seed);
+        res.maze.generate(res.maze.start_anchor_pos, res.maze.seed);
         res.set_top_down_maze_view(1210, 1098);
         res
     }
@@ -906,11 +928,7 @@ impl AppState {
         let ref_pos = self.reference_world_pos();
         let maze_cx = (self.maze.origin_sw_pos.0 + self.maze.actual_width_ew_m * 0.5) as f32;
         let maze_cz = (self.maze.origin_sw_pos.1 + self.maze.actual_length_ns_m * 0.5) as f32;
-        self.cam_pan_offset = [
-            maze_cx - ref_pos.0 as f32,
-            0.0,
-            maze_cz - ref_pos.1 as f32,
-        ];
+        self.cam_pan_offset = [maze_cx - ref_pos.0 as f32, 0.0, maze_cz - ref_pos.1 as f32];
     }
     pub fn current_camera_view(&self) -> CameraViewState {
         CameraViewState {
@@ -1105,7 +1123,11 @@ impl AppState {
 
     fn named_save_path(name: &str) -> String {
         let clean = name.trim();
-        let base = if clean.is_empty() { "labirinto_1" } else { clean };
+        let base = if clean.is_empty() {
+            "labirinto_1"
+        } else {
+            clean
+        };
         let file_name = if base.ends_with(".json") {
             base.to_string()
         } else {
@@ -1157,26 +1179,38 @@ impl AppState {
         if self.maze.enabled {
             if let Some(c) = self.characters.get(self.current_turn_player_idx) {
                 if c.visible && c.kind != CharacterKind::Dog {
-                    return (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1);
+                    return (
+                        c.world_pos.0 - c.default_offset.0,
+                        c.world_pos.1 - c.default_offset.1,
+                    );
                 }
             }
-            if let Some(c) = self.characters.iter().find(|c| c.visible && c.kind != CharacterKind::Dog) {
-                return (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1);
+            if let Some(c) = self
+                .characters
+                .iter()
+                .find(|c| c.visible && c.kind != CharacterKind::Dog)
+            {
+                return (
+                    c.world_pos.0 - c.default_offset.0,
+                    c.world_pos.1 - c.default_offset.1,
+                );
             }
         }
         match self.active_target {
             ControlTarget::Character(idx) => self
                 .characters
                 .get(idx)
-                .map(|c| (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1))
+                .map(|c| {
+                    (
+                        c.world_pos.0 - c.default_offset.0,
+                        c.world_pos.1 - c.default_offset.1,
+                    )
+                })
                 .unwrap_or((0.0, 0.0)),
             ControlTarget::All => {
                 if let Some((gx, gz)) = self.click_move_marker {
-                    if let Some(best) = self
-                        .characters
-                        .iter()
-                        .filter(|c| c.visible)
-                        .min_by(|a, b| {
+                    if let Some(best) =
+                        self.characters.iter().filter(|c| c.visible).min_by(|a, b| {
                             let da = (a.world_pos.0 - gx).powi(2) + (a.world_pos.1 - gz).powi(2);
                             let db = (b.world_pos.0 - gx).powi(2) + (b.world_pos.1 - gz).powi(2);
                             da.partial_cmp(&db).unwrap_or(std::cmp::Ordering::Equal)
@@ -1202,7 +1236,10 @@ impl AppState {
                     (sum_x / count as f64, sum_z / count as f64)
                 } else if !self.characters.is_empty() {
                     let c = &self.characters[0];
-                    (c.world_pos.0 - c.default_offset.0, c.world_pos.1 - c.default_offset.1)
+                    (
+                        c.world_pos.0 - c.default_offset.0,
+                        c.world_pos.1 - c.default_offset.1,
+                    )
                 } else {
                     (0.0, 0.0)
                 }
@@ -1299,10 +1336,16 @@ impl AppState {
     /// Ruota il target forzando l'angolo al multiplo di 45° (FRAC_PI_4) successivo (dir > 0) o precedente (dir < 0)
     pub fn rotate_target_heading_snap_45(&mut self, dir: i32) {
         let cur = match self.active_target {
-            ControlTarget::All => self.characters.first().map(|c| c.heading_yaw).unwrap_or(0.0),
-            ControlTarget::Character(idx) => {
-                self.characters.get(idx).map(|c| c.heading_yaw).unwrap_or(0.0)
-            }
+            ControlTarget::All => self
+                .characters
+                .first()
+                .map(|c| c.heading_yaw)
+                .unwrap_or(0.0),
+            ControlTarget::Character(idx) => self
+                .characters
+                .get(idx)
+                .map(|c| c.heading_yaw)
+                .unwrap_or(0.0),
         };
         let step = std::f32::consts::FRAC_PI_4;
         let idx = if dir >= 0 {
@@ -1386,11 +1429,8 @@ impl OffscreenGpuViewport {
         let (color_view_1x, msaa_color_view_4x, depth_view_1x, depth_view_4x) =
             Self::create_views(device, w, h, format);
 
-        let egui_tex_id = egui_renderer.register_native_texture(
-            device,
-            &color_view_1x,
-            wgpu::FilterMode::Linear,
-        );
+        let egui_tex_id =
+            egui_renderer.register_native_texture(device, &color_view_1x, wgpu::FilterMode::Linear);
 
         Self {
             width: w,
@@ -1711,14 +1751,14 @@ impl CourierFontAtlas {
         let mut atlas_r8 = vec![0u8; (atlas_width * atlas_height) as usize];
         let mut glyphs = [GlyphInfo::default(); 128];
 
-        let line_metrics = font.horizontal_line_metrics(base_size_px).unwrap_or(
-            fontdue::LineMetrics {
-                ascent: base_size_px * 0.8,
-                descent: -base_size_px * 0.2,
-                line_gap: 0.0,
-                new_line_size: base_size_px,
-            },
-        );
+        let line_metrics =
+            font.horizontal_line_metrics(base_size_px)
+                .unwrap_or(fontdue::LineMetrics {
+                    ascent: base_size_px * 0.8,
+                    descent: -base_size_px * 0.2,
+                    line_gap: 0.0,
+                    new_line_size: base_size_px,
+                });
 
         let pad = 3u32;
         let mut cursor_x = pad;
@@ -2014,26 +2054,23 @@ fn append_hud_compass_with_distances(
         ]);
     };
 
-    let push_thick_seg = |verts: &mut Vec<HudVertex>,
-                          a: (f32, f32),
-                          b: (f32, f32),
-                          half_t: f32,
-                          col: [f32; 4]| {
-        let dx = b.0 - a.0;
-        let dy = b.1 - a.1;
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 0.001 {
-            return;
-        }
-        let nx = -dy / len * half_t;
-        let ny = dx / len * half_t;
-        let p0 = (a.0 - nx, a.1 - ny);
-        let p1 = (a.0 + nx, a.1 + ny);
-        let p2 = (b.0 + nx, b.1 + ny);
-        let p3 = (b.0 - nx, b.1 - ny);
-        push_tri(verts, p0, p1, p2, col);
-        push_tri(verts, p0, p2, p3, col);
-    };
+    let push_thick_seg =
+        |verts: &mut Vec<HudVertex>, a: (f32, f32), b: (f32, f32), half_t: f32, col: [f32; 4]| {
+            let dx = b.0 - a.0;
+            let dy = b.1 - a.1;
+            let len = (dx * dx + dy * dy).sqrt();
+            if len < 0.001 {
+                return;
+            }
+            let nx = -dy / len * half_t;
+            let ny = dx / len * half_t;
+            let p0 = (a.0 - nx, a.1 - ny);
+            let p1 = (a.0 + nx, a.1 + ny);
+            let p2 = (b.0 + nx, b.1 + ny);
+            let p3 = (b.0 - nx, b.1 - ny);
+            push_tri(verts, p0, p1, p2, col);
+            push_tri(verts, p0, p2, p3, col);
+        };
 
     let radius = 56.0 * scale_factor;
     let cx = screen_w - 155.0 * scale_factor;
@@ -2119,10 +2156,7 @@ fn append_hud_compass_with_distances(
     let cam_perp = (-cam_dy * 4.5 * scale_factor, cam_dx * 4.5 * scale_factor);
     push_tri(
         out,
-        (
-            cx + cam_dx * (radius * 0.85),
-            cy + cam_dy * (radius * 0.85),
-        ),
+        (cx + cam_dx * (radius * 0.85), cy + cam_dy * (radius * 0.85)),
         (cam_marker.0 + cam_perp.0, cam_marker.1 + cam_perp.1),
         (cam_marker.0 - cam_perp.0, cam_marker.1 - cam_perp.1),
         [0.45, 0.72, 0.95, 0.90],
@@ -2285,10 +2319,7 @@ fn append_hud_direction_exit_aid(
     } else {
         "VICOLO CIECO / BLOCCO"
     };
-    let label = format!(
-        " {} | Dist. Uscita: {:.1}m",
-        status_word, dist_to_exit_m
-    );
+    let label = format!(" {} | Dist. Uscita: {:.1}m", status_word, dist_to_exit_m);
     let text_w = atlas.measure_text_width(&label, font_px);
 
     let margin_left = 18.0 * scale_factor;
@@ -2317,13 +2348,7 @@ fn append_hud_direction_exit_aid(
 
     // Bordo chiaro sottile intorno al rettangolino + riempimento azzurro/rosso
     let b = 1.5 * scale_factor;
-    push_rect(
-        rx0 - b,
-        ry0 - b,
-        rx1 + b,
-        ry1 + b,
-        [0.92, 0.94, 0.98, 0.95],
-    );
+    push_rect(rx0 - b, ry0 - b, rx1 + b, ry1 + b, [0.92, 0.94, 0.98, 0.95]);
     push_rect(rx0, ry0, rx1, ry1, indicator_col);
 
     // Testo stato + distanza all'uscita
@@ -2423,9 +2448,9 @@ impl CharacterState {
     /// Colore distintivo del Filo di Arianna per questo personaggio
     pub fn ariadne_color(&self) -> [f32; 4] {
         match self.kind {
-            CharacterKind::Male => [0.98, 0.36, 0.32, 1.0],   // Rosso-Corallo vivo per Uomo
+            CharacterKind::Male => [0.98, 0.36, 0.32, 1.0], // Rosso-Corallo vivo per Uomo
             CharacterKind::Female => [0.28, 0.88, 0.98, 1.0], // Ciano-Azzurro brillante per Donna
-            CharacterKind::Dog => [0.98, 0.78, 0.24, 1.0],    // Oro-Ambra per Cane
+            CharacterKind::Dog => [0.98, 0.78, 0.24, 1.0],  // Oro-Ambra per Cane
         }
     }
 
@@ -2744,9 +2769,9 @@ fn append_ariadne_threads_and_pebbles(
             let s_vis = ch.scale.max(0.85);
             let y_arrow = 0.045_f32;
             let start_dist = 0.24 * s_vis; // Poco davanti ai piedi del personaggio
-            let shaft_len = 0.52 * s_vis;  // Lunghezza asta della freccia
-            let head_back = 0.20 * s_vis;  // Rientro delle due alette della punta
-            let head_wing = 0.16 * s_vis;  // Semi-apertura laterale della punta
+            let shaft_len = 0.52 * s_vis; // Lunghezza asta della freccia
+            let head_back = 0.20 * s_vis; // Rientro delle due alette della punta
+            let head_wing = 0.16 * s_vis; // Semi-apertura laterale della punta
 
             let base_x = cx + fwd_x * start_dist;
             let base_z = cz + fwd_z * start_dist;
@@ -2931,8 +2956,14 @@ fn main() {
         adapter.get_info().name,
         adapter.get_info().backend
     );
-    println!(" Frame Rate : {} FPS fissi (budget 50.0 ms/frame)", TARGET_FPS);
-    println!(" Stato JSON : '{}' (auto-caricato e auto-salvato all'uscita)", STATE_FILE_PATH);
+    println!(
+        " Frame Rate : {} FPS fissi (budget 50.0 ms/frame)",
+        TARGET_FPS
+    );
+    println!(
+        " Stato JSON : '{}' (auto-caricato e auto-salvato all'uscita)",
+        STATE_FILE_PATH
+    );
     println!("=========================================================");
 
     let (device, queue) = pollster::block_on(adapter.request_device(
@@ -3028,28 +3059,27 @@ fn main() {
         ..Default::default()
     });
 
-    let hud_bind_group_layout =
-        device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("HUD Font Atlas Bind Group Layout"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        multisampled: false,
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                    },
-                    count: None,
+    let hud_bind_group_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        label: Some("HUD Font Atlas Bind Group Layout"),
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
                 },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                    count: None,
-                },
-            ],
-        });
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
+    });
 
     let hud_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("HUD Font Atlas Bind Group"),
@@ -3561,10 +3591,20 @@ fn main() {
         (ground_pipe, solid_pipe, instanced_pipe, hud_pipe, line_pipe)
     };
 
-    let (ground_pipeline_1x, solid_pipeline_1x, render_pipeline_1x, hud_pipeline_1x, line_pipeline_1x) =
-        create_pipelines_for_samples(1);
-    let (ground_pipeline_4x, solid_pipeline_4x, render_pipeline_4x, hud_pipeline_4x, line_pipeline_4x) =
-        create_pipelines_for_samples(4);
+    let (
+        ground_pipeline_1x,
+        solid_pipeline_1x,
+        render_pipeline_1x,
+        hud_pipeline_1x,
+        line_pipeline_1x,
+    ) = create_pipelines_for_samples(1);
+    let (
+        ground_pipeline_4x,
+        solid_pipeline_4x,
+        render_pipeline_4x,
+        hud_pipeline_4x,
+        line_pipeline_4x,
+    ) = create_pipelines_for_samples(4);
 
     // Scheletri 3D associati ai personaggi in `app_state.characters`
     let mut skeletons: Vec<Skeleton> = app_state
@@ -5496,22 +5536,7 @@ fn main() {
                                     };
                                     let len_m = ch.ariadne_length_m();
                                     ui.group(|ui| {
-                                        ui.horizontal(|ui| {
-                                            ui.checkbox(
-                                                &mut app_state.show_hover_wall_id,
-                                                "Muro vicino al mouse (0.5s)",
-                                            );
-                                            if app_state.show_hover_wall_id {
-                                                let txt = match hover_wall_id {
-                                                    Some(id) => format!("#{}", id),
-                                                    None => "-".to_string(),
-                                                };
-                                                ui.colored_label(
-                                                    egui::Color32::from_rgb(120, 220, 255),
-                                                    txt,
-                                                );
-                                            }
-                                        });
+
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 egui::RichText::new(format!("● {}", ch.name))
@@ -6054,22 +6079,7 @@ fn main() {
                                                 format!("Giocatore {} ({})", turn_idx + 1, nick),
                                             );
                                         }
-                                        ui.horizontal(|ui| {
-                                            ui.checkbox(
-                                                &mut app_state.show_hover_wall_id,
-                                                "Muro vicino al mouse (0.5s)",
-                                            );
-                                            if app_state.show_hover_wall_id {
-                                                let txt = match hover_wall_id {
-                                                    Some(id) => format!("#{}", id),
-                                                    None => "-".to_string(),
-                                                };
-                                                ui.colored_label(
-                                                    egui::Color32::from_rgb(120, 220, 255),
-                                                    txt,
-                                                );
-                                            }
-                                        });
+
                                         ui.horizontal(|ui| {
                                             ui.label(
                                                 egui::RichText::new("Muro #:")
@@ -6599,7 +6609,7 @@ fn main() {
 
                                 // Zoom con la rotellina quando il cursore è sopra la vista 3D GPU
                                 if vp_resp.hovered() {
-                                    if app_state.show_hover_wall_id
+                                    if false && app_state.show_hover_wall_id
                                         && last_hover_wall_check.elapsed().as_secs_f32() >= 0.5
                                     {
                                         last_hover_wall_check = std::time::Instant::now();
