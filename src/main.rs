@@ -656,6 +656,9 @@ pub struct AppState {
     /// Casella di testo dedicata per suggerire il percorso verso un muro (vuota = mouse)
     #[serde(default)]
     pub hint_wall_id: String,
+    /// Angolo di Roll dimostrativo (in gradi) per il widget aeroplanino
+    #[serde(skip)]
+    pub demo_roll_deg: f32,
 }
 
 fn default_save_name() -> String {
@@ -850,6 +853,7 @@ impl AppState {
             cached_mouse_path_hint: Vec::new(),
             hover_world_pos: None,
             hint_wall_id: String::new(),
+            demo_roll_deg: 0.0,
         }
     }
 }
@@ -6453,7 +6457,10 @@ fn main() {
                                             -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
                                         )
                                         .normalize_or_zero();
-                                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up);
+                                        let roll_rad = app_state.demo_roll_deg.clamp(-30.0, 30.0).to_radians();
+                        let cam_fwd = (cam_target - cam_pos).normalize_or_zero();
+                        let cam_up_rolled = glam::Quat::from_axis_angle(cam_fwd, roll_rad) * cam_up;
+                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up_rolled);
                                         let inv_vp = (proj * view).inverse();
 
                                         let ndc_x = ((click_pos.x - rect.min.x)
@@ -6605,6 +6612,73 @@ fn main() {
                                         app_state.cam_pan_offset[1] += pan_delta.y;
                                         app_state.cam_pan_offset[2] += pan_delta.z;
                                     }
+                                }
+
+                                // Aeroplanino stilizzato sopra la bussola (Yaw / Pitch / Roll)
+                                {
+                                    let r = vp_resp.rect;
+                                    let box_w = 172.0;
+                                    let box_h = 116.0;
+                                    let box_rect = egui::Rect::from_min_size(
+                                        egui::pos2(r.max.x - box_w - 14.0, r.max.y - 315.0),
+                                        egui::vec2(box_w, box_h),
+                                    );
+                                    let painter = ui.painter_at(box_rect);
+                                    painter.rect_filled(
+                                        box_rect,
+                                        6.0,
+                                        egui::Color32::from_rgba_unmultiplied(18, 22, 30, 195),
+                                    );
+                                    painter.rect_stroke(
+                                        box_rect,
+                                        6.0,
+                                        egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(80, 100, 130)),
+                                        egui::StrokeKind::Outside,
+                                    );
+                                    let center = egui::pos2(box_rect.center().x, box_rect.min.y + 36.0);
+                                    let roll_rad = app_state.demo_roll_deg.to_radians();
+                                    let rot = glam::Mat3::from_euler(
+                                        glam::EulerRot::YXZ,
+                                        app_state.cam_yaw,
+                                        -app_state.cam_pitch,
+                                        roll_rad,
+                                    );
+                                    let proj2d = |v: glam::Vec3| -> egui::Pos2 {
+                                        let p = rot * v;
+                                        egui::pos2(center.x + p.x * 24.0, center.y - p.y * 24.0)
+                                    };
+                                    let nose = proj2d(glam::Vec3::new(0.0, 0.0, 1.1));
+                                    let tail = proj2d(glam::Vec3::new(0.0, 0.0, -0.9));
+                                    let wing_l = proj2d(glam::Vec3::new(-1.0, 0.0, -0.1));
+                                    let wing_r = proj2d(glam::Vec3::new(1.0, 0.0, -0.1));
+                                    let wing_c = proj2d(glam::Vec3::new(0.0, 0.0, 0.25));
+                                    let fin_top = proj2d(glam::Vec3::new(0.0, 0.48, -0.85));
+                                    let stroke_body = egui::Stroke::new(2.2_f32, egui::Color32::from_rgb(120, 225, 255));
+                                    let stroke_wing = egui::Stroke::new(2.0_f32, egui::Color32::from_rgb(255, 210, 90));
+                                    painter.line_segment([tail, nose], stroke_body);
+                                    painter.line_segment([wing_l, wing_c], stroke_wing);
+                                    painter.line_segment([wing_c, wing_r], stroke_wing);
+                                    painter.line_segment([tail, fin_top], stroke_body);
+                                    painter.circle_filled(nose, 2.5, egui::Color32::from_rgb(255, 100, 100));
+
+                                    let yaw_deg = app_state.cam_yaw.to_degrees().rem_euclid(360.0);
+                                    let pitch_deg = app_state.cam_pitch.to_degrees();
+                                    painter.text(
+                                        egui::pos2(box_rect.center().x, box_rect.min.y + 76.0),
+                                        egui::Align2::CENTER_CENTER,
+                                        format!("Y:{:.0}° P:{:.0}° R:{:.0}°", yaw_deg, pitch_deg, app_state.demo_roll_deg),
+                                        egui::FontId::monospace(12.5),
+                                        egui::Color32::from_rgb(225, 235, 248),
+                                    );
+                                    let slider_rect = egui::Rect::from_min_size(
+                                        egui::pos2(box_rect.min.x + 8.0, box_rect.max.y - 24.0),
+                                        egui::vec2(box_w - 16.0, 18.0),
+                                    );
+                                    ui.put(
+                                        slider_rect,
+                                        egui::Slider::new(&mut app_state.demo_roll_deg, -30.0..=30.0)
+                                            .show_value(false),
+                                    );
                                 }
 
                                 // Zoom con la rotellina quando il cursore è sopra la vista 3D GPU
@@ -6933,7 +7007,10 @@ fn main() {
                             -app_state.cam_pitch.sin() * app_state.cam_yaw.cos(),
                         )
                         .normalize_or_zero();
-                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up);
+                        let roll_rad = app_state.demo_roll_deg.clamp(-30.0, 30.0).to_radians();
+                        let cam_fwd = (cam_target - cam_pos).normalize_or_zero();
+                        let cam_up_rolled = glam::Quat::from_axis_angle(cam_fwd, roll_rad) * cam_up;
+                        let view = Mat4::look_at_rh(cam_pos, cam_target, cam_up_rolled);
                         let view_proj = proj * view;
 
                         let cam_u = CameraUniform {
