@@ -33,6 +33,26 @@ impl WallMaterial {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Restituisce `(top_color, side_color_a, side_color_b, outline_color)`
     pub fn palette(&self) -> ([f32; 4], [f32; 4], [f32; 4], [f32; 4]) {
         match self {
@@ -88,6 +108,26 @@ pub enum GeometricShape {
 }
 
 impl GeometricShape {
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     pub fn from_index(idx: usize) -> Self {
         match idx % 6 {
             0 => Self::Circle,
@@ -197,6 +237,26 @@ pub struct HedgeWallBox {
 }
 
 impl HedgeWallBox {
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     pub fn is_passable(&self) -> bool {
         match self.kind {
             WallKind::Solid => false,
@@ -340,6 +400,26 @@ pub struct HedgeMaze {
     pub wall_undo_stack: Vec<WallUndoOp>,
 }
 
+//--------------------------------------
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//
+//blk
+//--------------------------------------
 fn default_bar_color_hex() -> String {
     "#297AF5FF".to_string()
 }
@@ -365,6 +445,26 @@ fn default_true_maze() -> bool {
 }
 
 impl Default for HedgeMaze {
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     fn default() -> Self {
         let mut m = Self {
             enabled: true,
@@ -412,6 +512,26 @@ struct Rng64 {
 }
 
 impl Rng64 {
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     fn new(seed: u64) -> Self {
         Self {
             state: seed.wrapping_add(0x9E3779B97F4A7C15),
@@ -436,6 +556,27 @@ impl Rng64 {
 }
 
 impl HedgeMaze {
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
+    //blk
     /// Calcola il numero di celle (corridoi da 2.5m + muri da 0.5m) a partire dalla misura in metri
     pub fn meters_to_cells(meters: f64) -> usize {
         let clamped = meters.clamp(6.5, 180.0);
@@ -1254,6 +1395,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Aggiorna raccolta chiavi e animazione delle porte scorrevoli, aprendo la griglia BFS quando percorribili
     pub fn update_doors_and_keys(&mut self, dt: f32, char_positions: &[(f64, f64)]) {
         if !self.enabled {
@@ -1316,6 +1477,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Se c'è un muro/porta entro 1.8m da `pos`, restituisce l'angolo `heading_yaw` perpendicolare verso quel muro
     pub fn nearby_painting_wall_yaw(&self, pos: (f64, f64)) -> Option<f32> {
         if !self.enabled {
@@ -1347,6 +1528,26 @@ impl HedgeMaze {
         Some(yaw)
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Restituisce true se `pos` è all'interno del perimetro del labirinto (con margine `margin`)
     pub fn is_point_inside_bounds(&self, pos: (f64, f64), margin: f64) -> bool {
         if !self.enabled {
@@ -1371,6 +1572,26 @@ impl HedgeMaze {
         (pos.0.clamp(min_x, max_x), pos.1.clamp(min_z, max_z))
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Restituisce un punto calpestabile davanti al muro `wall_id` (`prefer_outer`: esterno vs interno rispetto al centro del labirinto)
     pub fn wall_target_point(&self, wall_id: usize, prefer_outer: bool) -> Option<(f64, f64)> {
         if wall_id == 0 {
@@ -1389,7 +1610,7 @@ impl HedgeMaze {
         let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
         let d_a = (p_a.0 - maze_cx).powi(2) + (p_a.1 - maze_cz).powi(2);
         let d_b = (p_b.0 - maze_cx).powi(2) + (p_b.1 - maze_cz).powi(2);
-        let (first, second) = if prefer_outer {
+        let (first, _second) = if prefer_outer {
             if d_a >= d_b {
                 (p_a, p_b)
             } else {
@@ -1404,12 +1625,22 @@ impl HedgeMaze {
         let is_ew = (w.max_x - w.min_x) >= (w.max_z - w.min_z);
         let maze_cx = self.origin_sw_pos.0 + self.actual_width_ew_m * 0.5;
         let maze_cz = self.origin_sw_pos.1 + self.actual_length_ns_m * 0.5;
-        let mut try_side = |use_outer: bool| -> Option<(f64, f64)> {
+        let try_side = |use_outer: bool| -> Option<(f64, f64)> {
             for off in [0.65, 0.95, 1.25, 0.45] {
                 let (pa, na, pb, nb) = if is_ew {
-                    ((cx, w.min_z - off), (0.0, -1.0), (cx, w.max_z + off), (0.0, 1.0))
+                    (
+                        (cx, w.min_z - off),
+                        (0.0, -1.0),
+                        (cx, w.max_z + off),
+                        (0.0, 1.0),
+                    )
                 } else {
-                    ((w.min_x - off, cz), (-1.0, 0.0), (w.max_x + off, cz), (1.0, 0.0))
+                    (
+                        (w.min_x - off, cz),
+                        (-1.0, 0.0),
+                        (w.max_x + off, cz),
+                        (1.0, 0.0),
+                    )
                 };
                 let dot_a = (cx - maze_cx) * na.0 + (cz - maze_cz) * na.1;
                 let a_is_outer = if dot_a.abs() > 1e-4 {
@@ -1419,7 +1650,9 @@ impl HedgeMaze {
                 };
                 let _ = nb;
                 let cand = if use_outer == a_is_outer { pa } else { pb };
-                if self.is_point_inside_bounds(cand, 0.35) && !self.check_collision(cand.0, cand.1, rad) {
+                if self.is_point_inside_bounds(cand, 0.35)
+                    && !self.check_collision(cand.0, cand.1, rad)
+                {
                     return Some(cand);
                 }
             }
@@ -1434,6 +1667,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Demolisce il muro più vicino entro 2.1m da `pos` solo se il personaggio è rivolto perpendicolarmente verso il muro
     pub fn demolish_nearest_wall(&mut self, pos: (f64, f64), yaw: f32) -> Result<bool, usize> {
         if !self.enabled {
@@ -1503,6 +1756,26 @@ impl HedgeMaze {
         Ok(true)
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Costruisce un muro standard sul bordo della cella davanti al personaggio (`pos`, `yaw`)
     pub fn build_standard_wall_ahead(&mut self, pos: (f64, f64), yaw: f32) -> bool {
         if !self.enabled || self.rows == 0 || self.cols == 0 {
@@ -1638,6 +1911,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Annulla l'ultima operazione di demolizione/costruzione muro (fino a 4 livelli)
     pub fn undo_wall_op(&mut self) -> bool {
         let Some(op) = self.wall_undo_stack.pop() else {
@@ -1670,6 +1963,26 @@ impl HedgeMaze {
         true
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Converte una stringa esadecimale `#RRGGBBAA` (o `#RRGGBB`) in `[f32; 4]`
     pub fn parse_hex_rgba(s: &str, fallback: [f32; 4]) -> [f32; 4] {
         let hex = s.trim().trim_start_matches('#');
@@ -1699,6 +2012,26 @@ impl HedgeMaze {
         fallback
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Restituisce un eventuale messaggio di avviso se il personaggio è vicino a una porta
     pub fn nearby_door_prompt(&self, pos: (f64, f64)) -> Option<&'static str> {
         if !self.enabled {
@@ -1747,6 +2080,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Tenta di interagire (abbattere muro o aprire/chiudere porta scorrevole) vicino alla posizione `pos`
     pub fn try_interact_near(&mut self, pos: (f64, f64)) -> Option<&'static str> {
         if !self.enabled {
@@ -1816,6 +2169,26 @@ impl HedgeMaze {
         Some(msg)
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Centro nel mondo `(X, Z)` della cella `(r, c)`
     pub fn cell_center_world(&self, r: usize, c: usize) -> (f64, f64) {
         let cx = self.origin_sw_pos.0
@@ -1859,6 +2232,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Calcola con BFS il percorso più breve (lista di punti `(X, Z)` nel mondo)
     /// dalla posizione attuale `from_world_pos` fino alla PIÙ VICINA delle uscite del labirinto!
     pub fn compute_shortest_path_to_exit(&self, from_world_pos: (f64, f64)) -> Vec<(f64, f64)> {
@@ -1941,6 +2334,26 @@ impl HedgeMaze {
         pts
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Calcola con BFS il percorso fino al punto `to_world_pos` cliccato nel mondo,
     /// oppure fino al punto raggiungibile più vicino se `to_world_pos` non è raggiungibile.
     /// Restituisce `(waypoints, exact_reachable)`.
@@ -2101,6 +2514,26 @@ impl HedgeMaze {
         (waypoints, exact_reachable)
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Valuta se la direzione di marcia attuale `heading_yaw` dalla posizione `from_world_pos`
     /// può portare a una qualsiasi delle uscite del labirinto (senza dover tornare indietro dalla cella attuale)
     /// e calcola la distanza in metri per arrivare all'uscita!
@@ -2238,6 +2671,26 @@ impl HedgeMaze {
         }
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     #[allow(dead_code)]
     /// Verifica se la posizione `(px, pz)` con raggio `radius` collide con almeno un muro di siepe
     pub fn check_collision(&self, px: f64, pz: f64, radius: f64) -> bool {
@@ -2303,6 +2756,26 @@ impl HedgeMaze {
         (cur_pos, true)
     }
 
+    //--------------------------------------
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //
+    //blk
+    //--------------------------------------
     /// Genera i vertici 3D solidi (`out_solids`) e i bordi/spigoli sottili (`out_segments`)
     /// per tutti i muri di siepe, la linea ROSSA lungo il muro Nord,
     /// i fari di tutte le uscite e la traccia gialla suggerita verso l'uscita più vicina.
@@ -2320,9 +2793,12 @@ impl HedgeMaze {
                             let cx_w = ((w.min_x + w.max_x) * 0.5 - ref_world_pos.0) as f32;
                             let cz_w = ((w.min_z + w.max_z) * 0.5 - ref_world_pos.1) as f32;
                             out_segments.push(GpuSegmentInstance {
-                                start_and_radius: [cx_w, WALL_HEIGHT_M + 0.16, cz_w, 0.16],
-                                end_and_thickness: [cx_w, WALL_HEIGHT_M + 0.162, cz_w, 0.16],
-                                color: Self::parse_hex_rgba(&self.sphere_color_hex, [0.06, 0.14, 0.55, 1.0]),
+                                start_and_radius: [cx_w, WALL_HEIGHT_M + 0.32, cz_w, 0.32],
+                                end_and_thickness: [cx_w, WALL_HEIGHT_M + 0.322, cz_w, 0.32],
+                                color: Self::parse_hex_rgba(
+                                    &self.sphere_color_hex,
+                                    [0.06, 0.14, 0.55, 1.0],
+                                ),
                             });
                         }
                     }
@@ -3028,14 +3504,20 @@ impl HedgeMaze {
                     if let Some((paint, paint_value, revealed, owner_idx, paint_kind)) =
                         painting_entry
                     {
-                        if self.show_special_spheres && !revealed && paint_kind != PaintingKind::Normal {
+                        if self.show_special_spheres
+                            && !revealed
+                            && paint_kind != PaintingKind::Normal
+                        {
                             // Sfera viola discreta (32 cm) appoggiata al centro del bordo superiore del muro
                             let cx_w = ((x0 + x1) * 0.5) as f32;
                             let cz_w = ((z0 + z1) * 0.5) as f32;
                             out_segments.push(GpuSegmentInstance {
-                                start_and_radius: [cx_w, y1 + 0.16, cz_w, 0.16],
-                                end_and_thickness: [cx_w, y1 + 0.162, cz_w, 0.16],
-                                color: Self::parse_hex_rgba(&self.sphere_color_hex, [0.06, 0.14, 0.55, 1.0]),
+                                start_and_radius: [cx_w, y1 + 0.32, cz_w, 0.32],
+                                end_and_thickness: [cx_w, y1 + 0.322, cz_w, 0.32],
+                                color: Self::parse_hex_rgba(
+                                    &self.sphere_color_hex,
+                                    [0.06, 0.14, 0.55, 1.0],
+                                ),
                             });
                         }
                         if revealed && face_len >= 1.5 && y1 >= 1.65 {
@@ -3109,207 +3591,207 @@ impl HedgeMaze {
                                     );
                                 }
                             } else {
-                            // Figura geometrica principale + dettaglio interno
-                            let fig_orig = [
-                                f_orig[0] + f_norm[0] * 0.016,
-                                f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.016,
-                            ];
-                            let acc_orig = [
-                                f_orig[0] + f_norm[0] * 0.024,
-                                f_orig[1],
-                                f_orig[2] + f_norm[2] * 0.024,
-                            ];
-                            let r_fig = p_half_w.min(p_half_h) * 0.72;
-                            match paint.shape {
-                                GeometricShape::Circle => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        20,
-                                        0.0,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.45,
-                                        16,
-                                        0.0,
-                                        paint.accent_color,
-                                    );
+                                // Figura geometrica principale + dettaglio interno
+                                let fig_orig = [
+                                    f_orig[0] + f_norm[0] * 0.016,
+                                    f_orig[1],
+                                    f_orig[2] + f_norm[2] * 0.016,
+                                ];
+                                let acc_orig = [
+                                    f_orig[0] + f_norm[0] * 0.024,
+                                    f_orig[1],
+                                    f_orig[2] + f_norm[2] * 0.024,
+                                ];
+                                let r_fig = p_half_w.min(p_half_h) * 0.72;
+                                match paint.shape {
+                                    GeometricShape::Circle => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            20,
+                                            0.0,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.45,
+                                            16,
+                                            0.0,
+                                            paint.accent_color,
+                                        );
+                                    }
+                                    GeometricShape::Triangle => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv - r_fig * 0.12,
+                                            r_fig * 1.05,
+                                            3,
+                                            std::f32::consts::FRAC_PI_2,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv + r_fig * 0.05,
+                                            r_fig * 0.48,
+                                            3,
+                                            -std::f32::consts::FRAC_PI_2,
+                                            paint.accent_color,
+                                        );
+                                    }
+                                    GeometricShape::Diamond => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            4,
+                                            0.0,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.52,
+                                            4,
+                                            std::f32::consts::FRAC_PI_4,
+                                            paint.accent_color,
+                                        );
+                                    }
+                                    GeometricShape::Hexagon => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            6,
+                                            0.0,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.48,
+                                            6,
+                                            std::f32::consts::FRAC_PI_6,
+                                            paint.accent_color,
+                                        );
+                                    }
+                                    GeometricShape::Star => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            3,
+                                            std::f32::consts::FRAC_PI_2,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            3,
+                                            -std::f32::consts::FRAC_PI_2,
+                                            paint.fg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.35,
+                                            12,
+                                            0.0,
+                                            paint.accent_color,
+                                        );
+                                    }
+                                    GeometricShape::ConcentricRings => {
+                                        push_face_ngon(
+                                            out_solids,
+                                            fig_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig,
+                                            20,
+                                            0.0,
+                                            paint.fg_color,
+                                        );
+                                        let mid_orig = [
+                                            f_orig[0] + f_norm[0] * 0.020,
+                                            f_orig[1],
+                                            f_orig[2] + f_norm[2] * 0.020,
+                                        ];
+                                        push_face_ngon(
+                                            out_solids,
+                                            mid_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.66,
+                                            18,
+                                            0.0,
+                                            paint.bg_color,
+                                        );
+                                        push_face_ngon(
+                                            out_solids,
+                                            acc_orig,
+                                            f_right,
+                                            f_norm,
+                                            p_cu,
+                                            p_cv,
+                                            r_fig * 0.36,
+                                            16,
+                                            0.0,
+                                            paint.accent_color,
+                                        );
+                                    }
                                 }
-                                GeometricShape::Triangle => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv - r_fig * 0.12,
-                                        r_fig * 1.05,
-                                        3,
-                                        std::f32::consts::FRAC_PI_2,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv + r_fig * 0.05,
-                                        r_fig * 0.48,
-                                        3,
-                                        -std::f32::consts::FRAC_PI_2,
-                                        paint.accent_color,
-                                    );
-                                }
-                                GeometricShape::Diamond => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        4,
-                                        0.0,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.52,
-                                        4,
-                                        std::f32::consts::FRAC_PI_4,
-                                        paint.accent_color,
-                                    );
-                                }
-                                GeometricShape::Hexagon => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        6,
-                                        0.0,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.48,
-                                        6,
-                                        std::f32::consts::FRAC_PI_6,
-                                        paint.accent_color,
-                                    );
-                                }
-                                GeometricShape::Star => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        3,
-                                        std::f32::consts::FRAC_PI_2,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        3,
-                                        -std::f32::consts::FRAC_PI_2,
-                                        paint.fg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.35,
-                                        12,
-                                        0.0,
-                                        paint.accent_color,
-                                    );
-                                }
-                                GeometricShape::ConcentricRings => {
-                                    push_face_ngon(
-                                        out_solids,
-                                        fig_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig,
-                                        20,
-                                        0.0,
-                                        paint.fg_color,
-                                    );
-                                    let mid_orig = [
-                                        f_orig[0] + f_norm[0] * 0.020,
-                                        f_orig[1],
-                                        f_orig[2] + f_norm[2] * 0.020,
-                                    ];
-                                    push_face_ngon(
-                                        out_solids,
-                                        mid_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.66,
-                                        18,
-                                        0.0,
-                                        paint.bg_color,
-                                    );
-                                    push_face_ngon(
-                                        out_solids,
-                                        acc_orig,
-                                        f_right,
-                                        f_norm,
-                                        p_cu,
-                                        p_cv,
-                                        r_fig * 0.36,
-                                        16,
-                                        0.0,
-                                        paint.accent_color,
-                                    );
-                                }
-                            }
 
-                            // Valore in monete (in basso a destra) e numero giocatore (in basso a sinistra)
+                                // Valore in monete (in basso a destra) e numero giocatore (in basso a sinistra)
                             }
                             let lum = 0.2126 * paint.bg_color[0]
                                 + 0.7152 * paint.bg_color[1]
